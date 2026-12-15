@@ -99,6 +99,19 @@ class Actor {
   meshH = 1;
   spriteUrl = '';
   zzz: Text;
+  hoverTag = new Container();
+  hoverBg = new Graphics();
+  hoverTxt: Text;
+  hoverKey = '';
+  emoteC = new Container();
+  emoteBg = new Graphics();
+  emoteTxt: Text;
+  emoteT = 0;
+  emoteMax = 2.2;
+  nextEmote = rand(3.5, 9);
+  hovered = false;
+  hoverK = 0;
+  essenceAcc = 0;
   ring = new Graphics();
   sparkG = new Graphics();
   sparkT = 0;
@@ -128,9 +141,30 @@ class Actor {
     this.zzz = new Text({ text: 'z Z', style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 16, fontWeight: '800', fill: 0xffffff, stroke: { color: 0x3a5a8a, width: 4 } } });
     this.zzz.anchor.set(0.5);
     this.zzz.visible = false;
-    this.c.addChild(this.ring, this.shadow, this.body, this.sparkG, this.zzz);
+
+    // Bảng tên + Cấp độ + Bậc hiếm khi rê chuột vào rồng
+    this.hoverTxt = new Text({
+      text: '',
+      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 12, fontWeight: '800', fill: 0x3b2410 },
+    });
+    this.hoverTxt.anchor.set(0.5);
+    this.hoverTag.addChild(this.hoverBg, this.hoverTxt);
+    this.hoverTag.visible = false;
+    this.hoverTag.eventMode = 'none';
+
+    // Bong bóng cảm xúc (trái tim / nốt nhạc khi Tương Sinh, đùi gà / lá cây khi ăn)
+    this.emoteTxt = new Text({
+      text: '',
+      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 14, fontWeight: '800', fill: 0x4a2a14 },
+    });
+    this.emoteTxt.anchor.set(0.5);
+    this.emoteC.addChild(this.emoteBg, this.emoteTxt);
+    this.emoteC.visible = false;
+    this.emoteC.eventMode = 'none';
+
+    this.c.addChild(this.ring, this.shadow, this.body, this.sparkG, this.zzz, this.emoteC, this.hoverTag);
     this.c.eventMode = 'static';
-    this.c.cursor = 'grab';
+    this.c.cursor = 'pointer';
     this.c.hitArea = new Rectangle(-34, -72, 74, 82);
     this.body.scale.set(this.speciesScale);
     this.x = rand(-200, 200);
@@ -140,6 +174,13 @@ class Actor {
   }
 
   get sp() { return SPECIES[this.inst.speciesId]; }
+
+  /** Phân hóa 3 hồ sơ chuyển động theo hình thái sinh vật: Bay/Bơi ('glide'), 2 chân nhanh nhẹn ('biped'), 4 chân đầm chắc ('quadruped') */
+  get gaitProfile(): 'glide' | 'biped' | 'quadruped' {
+    if (this.sp.movementType === 'air' || this.sp.elements.includes('thuy')) return 'glide';
+    if (this.sp.id === 'hoa_co_ban') return 'biped';
+    return 'quadruped';
+  }
 
   moveToward(dt: number, speed: number) {
     const dx = this.tx - this.x, dy = this.ty - this.y;
@@ -277,21 +318,31 @@ class Actor {
     this.art.visible = false;
   }
 
-  /** Biến dạng lưới mềm 12×12 (PIXI.MeshPlane) mô phỏng nhịp thở thân, vỗ cánh & uốn đuôi mượt như Spine/Live2D */
+  /** Biến dạng lưới mềm 12×12 (PIXI.MeshPlane) phân hóa rõ theo 3 hình thái sinh vật: Bay/Bơi, 2 Chân, 4 Chân */
   private deformMesh(vis: DragonState) {
     if (!this.mesh || !this.meshBase) return;
     const posBuf = this.mesh.geometry.getBuffer('aPosition');
     const data = posBuf.data as Float32Array;
     const base = this.meshBase;
     const w = this.meshW, h = this.meshH, t = this.t;
+    const profile = this.gaitProfile;
     const flying = vis === 'fly';
     const moving = vis === 'walk' || vis === 'run';
     const sleeping = vis === 'sleep';
     const eating = vis === 'eat';
-    const breath = Math.sin(t * 2.4);
-    const tailFreq = flying ? 6.2 : moving ? 7.5 : 2.8;
-    const wingFreq = flying ? 9.5 : 2.6;
+    const breath = Math.sin(t * (profile === 'biped' ? 2.9 : 2.2));
     const ampScale = Math.min(w, h) * 0.014;
+
+    const wingFreq = profile === 'glide'
+      ? (flying ? 6.4 : 2.1)
+      : profile === 'biped'
+        ? (flying ? 10.5 : 3.2)
+        : (flying ? 8.2 : 1.9);
+    const tailFreq = profile === 'biped'
+      ? (moving ? 11.5 : flying ? 8.2 : 4.2)
+      : profile === 'glide'
+        ? (flying ? 4.4 : moving ? 5.2 : 2.4)
+        : (flying ? 5.6 : moving ? 5.8 : 2.2);
 
     for (let i = 0; i < data.length; i += 2) {
       const bx = base[i];
@@ -308,29 +359,51 @@ class Actor {
       dx += cx * breath * ampScale * 2.2 * chestMask;
       dy += cy * breath * ampScale * 2.6 * chestMask;
 
+      // 1b. Hệ Bay/Bơi: uốn lượn toàn thân theo sóng sin mượt mà
+      if (profile === 'glide' && !sleeping) {
+        const bodyWave = Math.sin(t * (flying ? 3.2 : 2.3) - u * 4.4) * (flying ? 2.1 : 1.15);
+        dy += bodyWave * ampScale * (0.35 + 0.65 * Math.sin(u * Math.PI));
+      }
+
       // 2. Sóng vỗ cánh ở vùng lưng/cánh trên (v < 0.58)
       if (v < 0.58) {
         const wingMask = (0.58 - v) / 0.58;
-        const flap = Math.sin(t * wingFreq - u * 3.0) * (flying ? 3.2 : 0.65);
+        const flapAmp = profile === 'glide'
+          ? (flying ? 4.0 : 1.05)
+          : profile === 'quadruped'
+            ? (flying ? 2.8 : vis === 'idle' ? 0.85 : 0.42)
+            : (flying ? 3.1 : 0.55);
+        const flap = Math.sin(t * wingFreq - u * 3.0) * flapAmp;
         dy += flap * ampScale * wingMask;
-        dx += Math.cos(t * wingFreq - u * 2.4) * (flying ? 1.1 : 0.25) * ampScale * wingMask;
+        dx += Math.cos(t * wingFreq - u * 2.4) * (flapAmp * 0.34) * ampScale * wingMask;
       }
 
       // 3. Uốn lượn đuôi sóng sin ở nửa phải (u > 0.56)
       if (u > 0.56) {
         const tailMask = (u - 0.56) / 0.44;
-        const sway = Math.sin(t * tailFreq - u * 5.2) * (flying ? 2.4 : moving ? 2.6 : 1.45);
+        const tailAmp = profile === 'biped'
+          ? (moving ? 3.4 : flying ? 2.6 : 1.8)
+          : profile === 'glide'
+            ? (flying ? 2.9 : moving ? 2.8 : 1.8)
+            : (flying ? 2.1 : moving ? 1.7 : 1.05);
+        const tailPhase = profile === 'biped' && moving ? this.phase * 1.15 : t * tailFreq;
+        const sway = Math.sin(tailPhase - u * 5.2) * tailAmp;
         dy += sway * ampScale * tailMask * tailMask;
-        dx += Math.cos(t * tailFreq - u * 4.0) * 0.6 * ampScale * tailMask;
+        dx += Math.cos(tailPhase - u * 4.0) * 0.6 * ampScale * tailMask;
       }
 
-      // 4. Đầu/cổ gật nhẹ (u < 0.36) hoặc cúi ăn/ngủ
+      // 4. Đầu/cổ gật theo hồ sơ loài hoặc cúi ăn/ngủ
       if (u < 0.36) {
         const headMask = (0.36 - u) / 0.36;
         if (eating) {
           dy += (2.8 + Math.abs(Math.sin(t * 6)) * 2.2) * ampScale * headMask;
         } else if (sleeping) {
           dy += 2.6 * ampScale * headMask;
+        } else if (profile === 'quadruped' && moving) {
+          dy += Math.sin(this.phase) * 1.35 * ampScale * headMask;
+        } else if (profile === 'biped' && moving) {
+          dy += Math.sin(this.phase * 2) * 1.1 * ampScale * headMask;
+          dx -= 0.7 * ampScale * headMask;
         } else {
           dy += Math.sin(t * 2.2 + 0.8) * 0.9 * ampScale * headMask;
         }
@@ -359,18 +432,23 @@ class Actor {
     this.sparkT = 1.3;
   }
 
-  render(selected: boolean, envTint: number, isAstral: boolean) {
+  render(dt: number, selected: boolean, envTint: number, isAstral: boolean) {
     this.syncSprite();
     const vis: DragonState = this.held ? 'fly' : this.state;
+    const profile = this.gaitProfile;
     const stageMult = this.inst.stage === 'baby' ? 0.78 : 1;
     const sc = this.speciesScale * stageMult;
     const usingMesh = !!(this.mesh && this.mesh.visible);
 
-    // Nghiêng người mượt theo vận tốc ngang vx & trạng thái bay/chạy
+    // Nghiêng người mượt theo vận tốc ngang vx & hồ sơ sinh vật
     const targetTilt = vis === 'fly'
-      ? clamp(this.vx / 260, -0.18, 0.18) + Math.sin(this.t * 4.5) * 0.035
+      ? clamp(this.vx / 260, -0.18, 0.18) + Math.sin(this.t * (profile === 'glide' ? 2.6 : 4.5)) * 0.035
       : vis === 'run' || vis === 'walk'
-        ? clamp(this.vx / 380, -0.1, 0.1) + Math.sin(this.phase) * 0.028
+        ? profile === 'quadruped'
+          ? clamp(this.vx / 520, -0.055, 0.055) + Math.sin(this.phase) * 0.015
+          : profile === 'biped'
+            ? clamp(this.vx / 310, -0.13, 0.13) + Math.sin(this.phase) * 0.042
+            : clamp(this.vx / 360, -0.1, 0.1) + Math.sin(this.t * 2.4) * 0.028
         : 0;
     this.tilt = lerp(this.tilt, targetTilt, 0.14);
 
@@ -386,14 +464,38 @@ class Actor {
     if (usingMesh && this.mesh) {
       this.deformMesh(vis);
       this.glow.clear();
-      const bob = vis === 'walk' || vis === 'run'
-        ? Math.abs(Math.sin(this.phase)) * (vis === 'run' ? 6 : 3.6)
-        : vis === 'fly'
-          ? Math.sin(this.t * 5.2) * 5.5
-          : 0;
+      const moving = vis === 'walk' || vis === 'run';
+      let bob = 0;
+      let gaitSquash = 0;
+      if (profile === 'glide') {
+        bob = vis === 'fly'
+          ? Math.sin(this.t * 2.8) * 8.5
+          : moving
+            ? 2.5 + Math.sin(this.t * 3.6) * 3.8
+            : vis === 'idle'
+              ? Math.sin(this.t * 2.2) * 2.2
+              : 0;
+      } else if (profile === 'biped') {
+        if (moving) {
+          const hop = Math.abs(Math.sin(this.phase));
+          bob = hop * (vis === 'run' ? 11.5 : 6.8);
+          // Squash khi chạm đất (hop≈0), stretch khi bật lên (hop≈1)
+          gaitSquash = (0.45 - hop) * (vis === 'run' ? 0.14 : 0.08);
+        } else if (vis === 'fly') {
+          bob = Math.sin(this.t * 5.2) * 5.5;
+        }
+      } else {
+        // Hệ 4 chân đầm chắc: bước đi thấp, chắc chắn
+        bob = moving
+          ? Math.abs(Math.sin(this.phase)) * (vis === 'run' ? 3.2 : 1.8)
+          : vis === 'fly'
+            ? Math.sin(this.t * 4.4) * 5.0
+            : 0;
+      }
+      const totalSquash = bounceSquash + gaitSquash;
       const baseH = this.inst.stage === 'baby' ? 105 : 165;
       const baseS = baseH / Math.max(1, this.meshH);
-      this.mesh.scale.set(baseS * (1 + bounceSquash), baseS * (1 - bounceSquash));
+      this.mesh.scale.set(baseS * (1 + totalSquash), baseS * (1 - totalSquash));
       this.mesh.y = -bob + (vis === 'sleep' ? 6 : 0);
       this.mesh.tint = envTint;
 
@@ -455,6 +557,67 @@ class Actor {
       this.zzz.alpha = 1 - k;
       this.zzz.scale.set(0.7 + k * 0.5);
     }
+
+    // Bong bóng cảm xúc (Emote Bubble) theo trạng thái: ăn -> đùi gà/lá cây, Tương Sinh -> trái tim/nốt nhạc
+    const headY = -(this.z + bounceY) - (this.inst.stage === 'baby' ? 78 : 112) * sc;
+    if (!sleeping && !this.held) {
+      if (this.emoteT > 0) {
+        this.emoteT = Math.max(0, this.emoteT - dt);
+        const u = 1 - this.emoteT / this.emoteMax;
+        const fade = Math.min(1, u / 0.18) * Math.min(1, (1 - u) / 0.28);
+        this.emoteC.visible = fade > 0.02;
+        this.emoteC.alpha = fade;
+        this.emoteC.position.set(16 * this.facing, headY - 8 - u * 16);
+        this.emoteC.scale.set(0.85 + Math.sin(Math.min(1, u * 3) * Math.PI * 0.5) * 0.18);
+      } else {
+        this.emoteC.visible = false;
+        this.nextEmote -= dt;
+        if (this.nextEmote <= 0) {
+          let sym = '';
+          if (this.state === 'eat') {
+            sym = this.sp.elements.includes('moc') ? '🌿' : '🍗';
+            this.nextEmote = rand(2.6, 4.2);
+          } else if (this.linked > 0) {
+            sym = Math.random() < 0.55 ? '💖' : '♪';
+            this.nextEmote = rand(4.5, 8.5);
+          } else {
+            this.nextEmote = rand(4.0, 7.5);
+          }
+          if (sym) {
+            this.emoteTxt.text = sym;
+            this.emoteBg.clear();
+            this.emoteBg.roundRect(-14, -12, 28, 22, 10)
+              .fill({ color: 0xfff8e6, alpha: 0.92 })
+              .stroke({ width: 1.6, color: 0x8a5a2e, alpha: 0.85 });
+            this.emoteBg.poly([-4, 10, 0, 15, 4, 10]).fill({ color: 0xfff8e6, alpha: 0.92 });
+            this.emoteMax = 2.1;
+            this.emoteT = this.emoteMax;
+          }
+        }
+      }
+    } else {
+      this.emoteC.visible = false;
+    }
+
+    // Bảng tên nhỏ + Cấp độ + Bậc hiếm khi hover chuột lên rồng
+    this.hoverK = lerp(this.hoverK, this.hovered && !this.held ? 1 : 0, 1 - Math.exp(-dt * 12));
+    this.hoverTag.visible = this.hoverK > 0.02;
+    if (this.hoverTag.visible) {
+      const tierInfo = TIER_INFO[this.sp.tier];
+      const tagStr = `${this.inst.name} · Lv.${this.inst.level} · ${tierInfo.name}`;
+      if (tagStr !== this.hoverKey) {
+        this.hoverKey = tagStr;
+        this.hoverTxt.text = tagStr;
+        const padW = Math.max(88, this.hoverTxt.width + 18);
+        this.hoverBg.clear();
+        this.hoverBg.roundRect(-padW / 2, -12, padW, 24, 9)
+          .fill({ color: 0xfbf0d4, alpha: 0.95 })
+          .stroke({ width: 2, color: tierInfo.color, alpha: 0.95 });
+      }
+      this.hoverTag.alpha = this.hoverK;
+      this.hoverTag.position.set(0, headY - 14 - (1 - this.hoverK) * 6);
+      this.hoverTag.scale.set(0.92 + this.hoverK * 0.08);
+    }
   }
 }
 
@@ -512,6 +675,9 @@ export class IslandEngine {
     particles: { x: number; y: number; vx: number; vy: number; r: number; col: number }[];
   }[] = [];
   private floatingLabels: { text: Text; startY: number; age: number; max: number }[] = [];
+  private floatingEssences: {
+    c: Container; x: number; y: number; vx: number; vy: number; age: number; max: number;
+  }[] = [];
   private curRimColor = 0xffdf8a;
   private curIslandTint = 0xfffaf0;
   private curWaterReflect = 0xffe8a6;
@@ -652,6 +818,8 @@ export class IslandEngine {
       }
       a.x = bestX; a.y = bestY;
       a.c.on('pointerdown', (e) => this.onDown(a, e.global.x, e.global.y));
+      a.c.on('pointerover', () => { a.hovered = true; });
+      a.c.on('pointerout', () => { a.hovered = false; });
       this.objects.addChild(a.c);
       this.actors.set(d.uid, a);
     }
@@ -1501,7 +1669,8 @@ export class IslandEngine {
         ? lerpColor(0xffffff, 0xcad6ea, this.stormK)
         : 0xfffaf0;
     const isAstral = gk > 0.35;
-    for (const a of actorList) a.render(a.inst.uid === this.selected, envTint, isAstral);
+    for (const a of actorList) a.render(dt, a.inst.uid === this.selected, envTint, isAstral);
+    this.updateFloatingEssences(dt);
     this.drawCursorTrail(dt);
     this.updateLinks(dt);
     this.updateEffects(dt);
@@ -2160,7 +2329,67 @@ export class IslandEngine {
     if (key !== this.linkKey) { this.linkKey = key; this.links = links; this.cb.onLinks(links); }
   }
 
-  // ---- Tinh Hoa Ngũ Hành
+  // ---- Tinh Hoa Ngũ Hành + hiệu ứng +1 bay vút từ rồng
+  private spawnFloatingEssence(a: Actor, el: Element) {
+    if (this.floatingEssences.length >= 16) return;
+    const col = ELEMENT_INFO[el].color;
+    const c = new Container();
+    const orb = new Graphics();
+    orb.blendMode = 'add';
+    orb.circle(-11, 0, 8.5).fill({ color: col, alpha: 0.38 });
+    orb.circle(-11, 0, 4.2).fill({ color: col, alpha: 0.95 });
+    orb.circle(-12, -1, 1.8).fill({ color: 0xffffff, alpha: 0.95 });
+
+    const txt = new Text({
+      text: '+1',
+      style: {
+        fontFamily: 'Baloo 2, Nunito, sans-serif',
+        fontSize: 14,
+        fontWeight: '800',
+        fill: col,
+        stroke: { color: 0x24160b, width: 3.5 },
+      },
+    });
+    txt.anchor.set(0, 0.5);
+    txt.position.set(-2, 0);
+
+    c.addChild(orb, txt);
+    const sx = a.x + rand(-14, 14);
+    const sy = a.y - a.z - 52 * a.speciesScale;
+    c.position.set(sx, sy);
+    c.eventMode = 'none';
+    this.zoneLabelLayer.addChild(c);
+    this.floatingEssences.push({
+      c, x: sx, y: sy,
+      vx: rand(-26, -8),
+      vy: rand(-58, -42),
+      age: 0,
+      max: 1.35,
+    });
+  }
+
+  private updateFloatingEssences(dt: number) {
+    for (let i = this.floatingEssences.length - 1; i >= 0; i--) {
+      const f = this.floatingEssences[i];
+      f.age += dt;
+      if (f.age >= f.max) {
+        f.c.destroy({ children: true });
+        this.floatingEssences.splice(i, 1);
+        continue;
+      }
+      const u = f.age / f.max;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vx -= 14 * dt; // hơi cong nhẹ hướng về cụm tài nguyên góc trên bên trái
+      f.vy *= Math.exp(-dt * 0.6);
+      const fadeIn = clamp(u / 0.14, 0, 1);
+      const fadeOut = clamp((1 - u) / 0.38, 0, 1);
+      f.c.position.set(f.x, f.y);
+      f.c.alpha = fadeIn * fadeOut;
+      f.c.scale.set(0.78 + fadeIn * 0.28 - u * 0.12);
+    }
+  }
+
   private updateProduction(dt: number) {
     for (const a of this.actors.values()) {
       let rate = 0.22 * (1 + (a.inst.level - 1) * 0.08) * TIER_INFO[a.sp.tier].essenceMult * (this.genesis ? 2 : 1);
@@ -2168,7 +2397,14 @@ export class IslandEngine {
       if (zones.some((z) => Math.hypot((a.x - z.x) / z.r, (a.y - z.y) / (z.r * 0.6)) < 1)) rate *= 1.3;
       if (a.state === 'sleep') rate *= 1.4;
       if (a.linked > 0) rate *= 1 + 0.8 * Math.min(2, a.linked); // Tương Sinh tăng tốc
-      for (const el of a.sp.elements) this.prodAcc[el] += (rate * dt) / a.sp.elements.length;
+      const gained = rate * dt;
+      a.essenceAcc += gained;
+      if (a.essenceAcc >= 1) {
+        a.essenceAcc -= Math.floor(a.essenceAcc);
+        const el = a.sp.elements[Math.floor(Math.random() * a.sp.elements.length)];
+        this.spawnFloatingEssence(a, el);
+      }
+      for (const el of a.sp.elements) this.prodAcc[el] += gained / a.sp.elements.length;
     }
     this.prodTimer += dt;
     if (this.prodTimer >= 1) {

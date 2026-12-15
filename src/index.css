@@ -69,3 +69,69 @@ canvas { display: block; touch-action: none; }
 @keyframes shimmer { to { background-position: 0 0, 300% 300%; } }
 .tier-epic { box-shadow: 0 0 12px rgba(155, 79, 209, 0.6), 0 2px 0 rgba(94, 59, 27, 0.35); }
 .tier-ancient { background: linear-gradient(#fff2dc, #f5dcb0); }
+
+/* ---- Game HUD Pills & Floating Action Dock ---- */
+.hud-pill {
+  background: linear-gradient(135deg, rgba(252, 243, 218, 0.9), rgba(240, 220, 174, 0.86));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid var(--color-leather);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 rgba(94, 59, 27, 0.72), 0 8px 20px rgba(24, 14, 4, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.dock-btn {
+  font-family: var(--font-display);
+  font-weight: 800;
+  border: 2.5px solid var(--color-leather);
+  background: linear-gradient(180deg, rgba(255, 247, 224, 0.95), rgba(235, 206, 148, 0.94));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #6e4621, 0 8px 18px rgba(32, 16, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, border-color 0.18s ease, filter 0.16s ease;
+  cursor: pointer;
+}
+.dock-btn:hover {
+  transform: translateY(-4px) scale(1.06);
+  filter: brightness(1.05);
+  box-shadow: 0 7px 0 #6e4621, 0 12px 24px rgba(32, 16, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.dock-btn:active {
+  transform: translateY(1px) scale(0.96);
+  box-shadow: 0 2px 0 #6e4621, 0 4px 10px rgba(32, 16, 0, 0.28);
+}
+.dock-btn[data-active="true"] {
+  background: linear-gradient(180deg, #ffe27c, #f0a626);
+  border-color: #ffe580;
+  color: #3b2008;
+  box-shadow: 0 4px 0 #8f5610, 0 0 18px rgba(255, 210, 74, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* ---- Chuyển cảnh Modal & Panel mượt mà (200ms) ---- */
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes modalPanelIn {
+  from { opacity: 0; transform: scale(0.93) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes modalPanelOut {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.95) translateY(6px); }
+}
+@keyframes panelPopIn {
+  from { opacity: 0; transform: scale(0.94) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-wrap-enter { animation: modalBackdropIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.modal-wrap-exit { animation: modalBackdropOut 180ms ease-in forwards; pointer-events: none; }
+.modal-wrap-enter .notebook { animation: modalPanelIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.modal-wrap-exit .notebook { animation: modalPanelOut 180ms ease-in forwards; }
+.panel-pop-in { animation: panelPopIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }

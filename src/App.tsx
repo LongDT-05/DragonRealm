@@ -49,6 +49,26 @@ function GameShell() {
   const hydrated = useGame((s) => s.hydrated);
   const mode = useGame((s) => s.mode);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [activeModal, setActiveModal] = useState<'alchemy' | 'sanctum' | 'chronicle' | null>(null);
+  const [modalClosing, setModalClosing] = useState(false);
+
+  // Chuyển cảnh mở/đóng mượt mà (scale-in + fade-in 200ms) cho các cửa sổ Modal
+  useEffect(() => {
+    const isModalMode = mode === 'alchemy' || mode === 'sanctum' || mode === 'chronicle';
+    if (isModalMode) {
+      setModalClosing(false);
+      setActiveModal(mode);
+      return;
+    }
+    if (activeModal) {
+      setModalClosing(true);
+      const id = setTimeout(() => {
+        setActiveModal(null);
+        setModalClosing(false);
+      }, 180);
+      return () => clearTimeout(id);
+    }
+  }, [mode, activeModal]);
 
   // Đảm bảo trạng thái loading luôn tắt sau khi store khởi tạo xong
   useEffect(() => {
@@ -100,9 +120,16 @@ function GameShell() {
   return (
     <div className="relative h-full w-full overflow-hidden">
       {onIsland && <IslandCanvas />}
-      {mode === 'alchemy' && <AlchemyModal />}
-      {mode === 'sanctum' && <EventSanctumModal />}
-      {mode === 'chronicle' && <ChronicleModal />}
+      {activeModal && (
+        <div
+          key={activeModal}
+          className={`absolute inset-0 z-30 backdrop-blur-[3px] ${modalClosing ? 'modal-wrap-exit' : 'modal-wrap-enter'}`}
+        >
+          {activeModal === 'alchemy' && <AlchemyModal />}
+          {activeModal === 'sanctum' && <EventSanctumModal />}
+          {activeModal === 'chronicle' && <ChronicleModal />}
+        </div>
+      )}
       {mode === 'pve' && <Arena360Canvas key="pve" mode="pve" />}
       {mode === 'pvp' && <Arena360Canvas key="pvp" mode="pvp" />}
       <HUD />

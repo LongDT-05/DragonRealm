@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Heart, Maximize2, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { Camera, Heart, Sparkles } from 'lucide-react';
 import { IslandEngine, type LinkInfo } from '../core/IslandEngine';
 import { FEED_COST, ownsAllLords, useGame } from '../store/gameStore';
 import { ELEMENT_INFO, SPECIES, TIER_INFO, getStats, type DragonInstance } from '../data/dragons';
 import { ElementBadge } from '../ui/ElementBadge';
 import { DragonChip } from '../ui/DragonChip';
 import { TierBadge } from '../ui/Tier';
+import type { CameraEventAction } from '../ui/HUD';
 
 const STATE_TEXT: Record<string, string> = {
   idle: 'Thở', walk: 'Đi dạo', run: 'Chạy', fly: 'Bay', eat: 'Ăn', sleep: 'Ngủ',
@@ -24,6 +25,8 @@ export function IslandCanvas() {
   const [selected, setSelected] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [links, setLinks] = useState<LinkInfo[]>([]);
+  const [synergyOpen, setSynergyOpen] = useState(false);
+  const [synergyPinned, setSynergyPinned] = useState(false);
   const [stateText, setStateText] = useState('');
   const [initError, setInitError] = useState<string | null>(null);
 
@@ -63,6 +66,18 @@ export function IslandCanvas() {
   useEffect(() => { engineRef.current?.setCosmicWeather(cosmicWeather); }, [cosmicWeather]);
   useEffect(() => { engineRef.current?.setSelected(selected); }, [selected]);
   useEffect(() => { engineRef.current?.setFollow(following && selected ? selected : null); }, [following, selected]);
+
+  useEffect(() => {
+    const onCam = (e: Event) => {
+      const action = (e as CustomEvent<CameraEventAction>).detail;
+      setFollowing(false);
+      if (action === 'in') engineRef.current?.zoomBy(0.2);
+      else if (action === 'out') engineRef.current?.zoomBy(-0.2);
+      else if (action === 'reset') engineRef.current?.resetCamera();
+    };
+    window.addEventListener('dragonrealm:camera', onCam);
+    return () => window.removeEventListener('dragonrealm:camera', onCam);
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -106,41 +121,53 @@ export function IslandCanvas() {
         </div>
       )}
 
-      {/* Nút Zoom / Reset Camera (hỗ trợ kéo nền để Pan, cuộn chuột để Zoom, bấm rồng để Follow) */}
-      <div className="absolute top-20 right-3 z-20 flex flex-col gap-1">
-        <button className="btn-ink !p-1.5" title="Phóng to (Cuộn chuột lên)" onClick={() => { setFollowing(false); engineRef.current?.zoomBy(0.2); }}>
-          <ZoomIn size={16} />
-        </button>
-        <button className="btn-ink !p-1.5" title="Thu nhỏ (Cuộn chuột xuống)" onClick={() => { setFollowing(false); engineRef.current?.zoomBy(-0.2); }}>
-          <ZoomOut size={16} />
-        </button>
-        <button className="btn-ink !p-1.5" title="Đặt lại góc nhìn Đảo Mây" onClick={() => { setFollowing(false); engineRef.current?.resetCamera(); }}>
-          <Maximize2 size={16} />
-        </button>
-      </div>
-
-      <div className="notebook absolute bottom-3 left-3 w-64 p-3 text-sm pointer-events-none">
-        <div className="font-display text-base font-extrabold text-leather">✦ Tương Sinh ({links.length})</div>
-        {links.length === 0 ? (
-          <div className="text-ink-soft text-xs mt-1">
-            Rồng <b>Quý Hiếm</b> trở lên đặt gần nhau theo vòng Thủy→Mộc→Hỏa→Thổ→Kim→Thủy sẽ nối tia Tương Sinh. Bấm vào rồng để bật <b>Follow Cam</b> hoặc đổi <b>Baby/Adult</b>!
+      {/* Huy hiệu Tương Sinh thu gọn ở góc dưới bên trái (chỉ mở rộng khi bấm hoặc rê chuột qua) */}
+      <div
+        className="absolute bottom-3 left-3 z-20 pointer-events-auto"
+        onMouseEnter={() => setSynergyOpen(true)}
+        onMouseLeave={() => { if (!synergyPinned) setSynergyOpen(false); }}
+      >
+        {(synergyOpen || synergyPinned) && (
+          <div className="panel-pop-in notebook mb-2 w-68 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <div className="font-display text-base font-extrabold text-leather">✦ Tương Sinh ({links.length})</div>
+              <span className="text-[11px] font-bold text-ink-soft">Trên đảo: {visible.length}/{dragons.length}</span>
+            </div>
+            {links.length === 0 ? (
+              <div className="text-ink-soft text-xs mt-1">
+                Rồng <b>Quý Hiếm</b> trở lên đặt gần nhau theo vòng Thủy→Mộc→Hỏa→Thổ→Kim→Thủy sẽ nối tia Tương Sinh. Bấm vào rồng để bật <b>Follow Cam</b> hoặc đổi <b>Baby/Adult</b>!
+              </div>
+            ) : (
+              <ul className="mt-1.5 space-y-0.5">
+                {links.slice(0, 6).map((l, i) => (
+                  <li key={i} className="text-xs">
+                    <b>{name(l.a)}</b> ⇄ <b>{name(l.b)}</b>
+                    <span style={{ color: ELEMENT_INFO[l.from].css }}> {ELEMENT_INFO[l.from].name}</span> sinh
+                    <span style={{ color: ELEMENT_INFO[l.to].css }}> {ELEMENT_INFO[l.to].name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        ) : (
-          <ul className="mt-1 space-y-0.5">
-            {links.slice(0, 5).map((l, i) => (
-              <li key={i} className="text-xs">
-                <b>{name(l.a)}</b> ⇄ <b>{name(l.b)}</b>
-                <span style={{ color: ELEMENT_INFO[l.from].css }}> {ELEMENT_INFO[l.from].name}</span> sinh
-                <span style={{ color: ELEMENT_INFO[l.to].css }}> {ELEMENT_INFO[l.to].name}</span>
-              </li>
-            ))}
-          </ul>
         )}
-        <div className="text-[11px] text-ink-soft mt-1">Trên đảo: {visible.length}/{dragons.length} rồng</div>
+        <button
+          className="hud-pill flex items-center gap-1.5 px-3 py-1.5 font-display text-sm font-extrabold text-leather cursor-pointer transition-transform hover:scale-105 active:scale-95"
+          onClick={() => {
+            const next = !synergyPinned;
+            setSynergyPinned(next);
+            setSynergyOpen(next);
+          }}
+          title="Xem chi tiết các cặp rồng Tương Sinh"
+        >
+          <span>✦ Tương Sinh ({links.length})</span>
+          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-white/70 border border-leather/30 text-ink-soft">
+            {visible.length}/{dragons.length}
+          </span>
+        </button>
       </div>
 
       {d && sp && st && (
-        <div className="notebook absolute bottom-3 right-3 w-80 p-3 z-20">
+        <div key={d.uid} className="panel-pop-in notebook absolute bottom-[88px] right-3 w-80 p-3 z-20">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <DragonChip sp={sp} stage={d.stage} />
