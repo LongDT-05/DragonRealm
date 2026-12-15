@@ -49,6 +49,8 @@ uniform float uFlowSpeed;
 uniform float uStrength;
 uniform float uShimmer;
 uniform float uAstral;
+uniform vec3 uReflectTint;
+uniform float uSurge;
 
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -105,15 +107,15 @@ void main(void)
     float c = caustics(vFilterCoord, t);
     float specWave = pow(max(0.0, sin(flowUv.y * 46.0 - t * 5.2 + sin(flowUv.x * 22.0 + t * 1.3) * 1.6)), 8.0);
     float glintNoise = smoothstep(0.68, 0.96, noise2D(vFilterCoord * vec2(32.0, 26.0) + vec2(0.0, -t * 3.2)));
-    float shimmer = (c * 0.65 + specWave * 0.42 + glintNoise * 0.55) * uShimmer;
+    float shimmer = (c * 0.65 + specWave * 0.42 + glintNoise * 0.55) * (uShimmer + uSurge * 0.48);
 
-    vec3 dayWaterTint = vec3(0.76, 0.96, 1.0);
-    vec3 astralWaterTint = vec3(0.66, 0.90, 1.0);
-    vec3 causticCol = mix(dayWaterTint, astralWaterTint, uAstral);
+    vec3 baseWaterTint = mix(vec3(0.76, 0.96, 1.0), vec3(0.68, 0.90, 1.0), uAstral);
+    vec3 causticCol = mix(baseWaterTint, uReflectTint, 0.72);
 
-    // Giữ độ trong trẻo của màu nước gốc và đẩy ánh sáng phản quang mượt
-    rgb += causticCol * shimmer * 0.48;
-    rgb += vec3(1.0, 0.99, 0.95) * (specWave * glintNoise * 0.55 * uShimmer);
+    // Giữ độ trong trẻo của màu nước gốc, đồng bộ ánh phản chiếu thời tiết / vũ trụ & chớp sét (uSurge)
+    rgb = mix(rgb, rgb * mix(vec3(1.0), uReflectTint, 0.45), 0.32);
+    rgb += causticCol * shimmer * 0.52;
+    rgb += mix(vec3(1.0, 0.99, 0.95), uReflectTint, 0.35) * (specWave * glintNoise * 0.58 * uShimmer + uSurge * (0.28 + c * 0.45));
     rgb = clamp(rgb, 0.0, 1.0);
 
     finalColor = vec4(rgb * col.a, col.a);
@@ -136,6 +138,8 @@ export class WaterFlowFilter extends Filter {
           uStrength: { value: 0.0038, type: 'f32' },
           uShimmer: { value: 0.46, type: 'f32' },
           uAstral: { value: 0, type: 'f32' },
+          uReflectTint: { value: new Float32Array([1.0, 0.94, 0.78]), type: 'vec3<f32>' },
+          uSurge: { value: 0, type: 'f32' },
         }),
       },
     });
@@ -155,6 +159,15 @@ export class WaterFlowFilter extends Filter {
   }
   set astral(v: number) {
     this.resources.waterUniforms.uniforms.uAstral = v;
+  }
+  set surge(v: number) {
+    this.resources.waterUniforms.uniforms.uSurge = v;
+  }
+  setReflectTintHex(hex: number) {
+    const arr = this.resources.waterUniforms.uniforms.uReflectTint as Float32Array;
+    arr[0] = ((hex >> 16) & 255) / 255;
+    arr[1] = ((hex >> 8) & 255) / 255;
+    arr[2] = (hex & 255) / 255;
   }
 }
 
@@ -236,12 +249,13 @@ void main(void)
     );
 
     vec3 rimCol = mix(colCyan, colGold, 0.35 + 0.35 * sin(a * 2.0 - t * 2.5)) * rim * 1.35;
-    vec3 rgb = swirlCol * 0.92 + rimCol + colViolet * innerRim + colGold * coreHalo * 0.65;
-    // Điểm sáng trắng ở tâm hút
-    rgb += vec3(0.95, 0.97, 1.0) * corePull * (0.35 + 0.15 * sin(t * 4.5));
+    float boost = max(1.0, uIntensity);
+    vec3 rgb = (swirlCol * 0.92 + rimCol + colViolet * innerRim + colGold * coreHalo * 0.65) * boost;
+    // Điểm sáng trắng ở tâm hút (rực hơn khi hover cổng)
+    rgb += mix(vec3(0.95, 0.97, 1.0), colGold, clamp((boost - 1.0) * 1.6, 0.0, 0.75)) * corePull * (0.35 + 0.15 * sin(t * 4.5)) * boost * 1.15;
 
-    float energyAlpha = clamp((armG * 0.44 + rim * 0.85 + innerRim * 0.38 + corePull * 0.42 + 0.12) * outerMask * uIntensity, 0.0, 0.92);
-    rgb = clamp(rgb, 0.0, 1.25);
+    float energyAlpha = clamp((armG * 0.44 + rim * 0.85 + innerRim * 0.38 + corePull * 0.42 + 0.12) * outerMask * min(1.0, uIntensity), 0.0, 0.94);
+    rgb = clamp(rgb, 0.0, 1.45);
 
     finalColor = vec4(rgb * energyAlpha, energyAlpha);
 }

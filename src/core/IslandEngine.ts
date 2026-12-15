@@ -485,11 +485,20 @@ export class IslandEngine {
   private nebulaFilter = new CosmicNebulaFilter();
   private portalFilter = new PortalVortexFilter();
   private portalPlane = new Graphics();
+  private portalLabel: Text | null = null;
+  private portalLabelGlow = new Graphics();
+  private portalHovered = false;
+  private portalHoverK = 0;
   private portalDust: { angle: number; dist: number; maxDist: number; speed: number; size: number; col: number }[] = [];
   private rimGlowG = new Graphics();
   private islandLightG = new Graphics();
+  private zoneHoverG = new Graphics();
+  private hoveredZone: Element | null = null;
+  private zoneHoverK: Record<Element, number> = { kim: 0, moc: 0, thuy: 0, hoa: 0, tho: 0 };
+  private zoneEssencePhase: Record<Element, number> = { kim: 0, moc: 0, thuy: 0, hoa: 0, tho: 0 };
   private cloudShadowLayer = new Container();
   private cloudShadowMask = new Graphics();
+  private cloudShadowMaskSprite: Sprite | null = null;
   private cloudShadows: { g: Graphics; x: number; y: number; speed: number; rx: number; ry: number }[] = [];
   private clickFxG = new Graphics();
   private clickFxGlow = new Graphics();
@@ -505,6 +514,7 @@ export class IslandEngine {
   private floatingLabels: { text: Text; startY: number; age: number; max: number }[] = [];
   private curRimColor = 0xffdf8a;
   private curIslandTint = 0xfffaf0;
+  private curWaterReflect = 0xffe8a6;
   private bgLayer = new Container();
   private skyG = new Graphics();
   private sunRaysG = new Graphics();
@@ -746,6 +756,19 @@ export class IslandEngine {
       this.waterLayer.addChild(this.waterSprite);
       this.waterLayer.mask = this.waterMask;
       this.waterLayer.visible = true;
+
+      // Dùng chính Sprite cutout của islTex làm mặt nạ cho bóng mây để bóng bám khít hình dáng thật của Đảo Mây
+      if (this.cloudShadowMaskSprite) {
+        this.island.removeChild(this.cloudShadowMaskSprite);
+        this.cloudShadowMaskSprite.destroy();
+      }
+      this.cloudShadowMaskSprite = new Sprite(islTex);
+      this.cloudShadowMaskSprite.anchor.set(0.5, 0.44);
+      this.cloudShadowMaskSprite.scale.set(scale);
+      const csIdx = this.island.getChildIndex(this.cloudShadowLayer);
+      this.island.addChildAt(this.cloudShadowMaskSprite, csIdx + 1);
+      this.cloudShadowLayer.mask = this.cloudShadowMaskSprite;
+      this.cloudShadowMask.visible = false;
     }
     // Áp dụng texture mây từ parallax_clouds.png cho cả 3 tầng mây parallax
     if (cloudTexs.length > 0) {
@@ -808,21 +831,32 @@ export class IslandEngine {
       size: rand(1.4, 3.0),
       col: i % 3 === 0 ? 0x8be2ff : i % 3 === 1 ? 0xd9b8ff : 0xffe699,
     }));
-    const label = new Text({
-      text: 'Cổng Thế Giới Rồng',
-      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 13, fontWeight: '800', fill: 0xfff4c8, stroke: { color: 0x26124d, width: 3.5 } },
-    });
-    label.anchor.set(0.5);
-    label.position.set(0, -76); // phía trên đỉnh cổng đá, luôn thoáng rõ
-    this.portalC.addChild(this.portalPlane, this.portalG, label);
+    this.portalC.addChild(this.portalPlane, this.portalG);
     this.portalC.position.set(204, -134);
     this.portalC.zIndex = -120;
     this.portalC.eventMode = 'static';
     this.portalC.cursor = 'pointer';
     this.portalC.hitArea = new Rectangle(-56, -88, 112, 150);
+    this.portalC.on('pointerover', () => { this.portalHovered = true; });
+    this.portalC.on('pointerout', () => { this.portalHovered = false; });
     this.portalC.on('pointertap', () => { if (this.genesis) this.cb.onPortal(); });
     this.portalC.visible = false;
     this.objects.addChild(this.portalC);
+
+    // Tách nhãn "Cổng Thế Giới Rồng" lên zoneLabelLayer (lớp trên cùng, nằm trên cả rồng) tại đỉnh cổng (204, -212)
+    this.portalLabelGlow.blendMode = 'add';
+    this.portalLabelGlow.position.set(204, -212);
+    this.portalLabelGlow.visible = false;
+    const label = new Text({
+      text: 'Cổng Thế Giới Rồng',
+      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 13, fontWeight: '800', fill: 0xfff4c8, stroke: { color: 0x26124d, width: 3.5 } },
+    });
+    label.anchor.set(0.5);
+    label.position.set(204, -212);
+    label.eventMode = 'none';
+    label.visible = false;
+    this.portalLabel = label;
+    this.zoneLabelLayer.addChild(this.portalLabelGlow, label);
     this.buildGalaxy();
   }
 
@@ -854,9 +888,15 @@ export class IslandEngine {
     const k = this.genesisK;
     this.galaxyLayer.alpha = k;
     this.portalC.visible = k > 0.02;
+    if (this.portalLabel) this.portalLabel.visible = k > 0.02;
+    this.portalLabelGlow.visible = k > 0.02;
     if (this.astralSprite) this.astralSprite.visible = k > 0.01;
     this.ritualG.clear(); this.pillarG.clear(); this.galaxyDyn.clear();
-    if (k <= 0.01) return;
+    if (k <= 0.01) {
+      this.portalHoverK = 0;
+      this.portalLabelGlow.clear();
+      return;
+    }
     const w = this.app.screen.width, h = this.app.screen.height, t = this.t;
 
     // Cập nhật CosmicNebulaFilter chạy trực tiếp trên GPU (không xoay cứng astralSprite)
@@ -972,20 +1012,46 @@ export class IslandEngine {
       for (let L = 0; L < 2; L++) P.rect(p.x - 6 - L * 6, p.y - 240, 12 + L * 12, 240).fill({ color: col, alpha: (0.07 - L * 0.025) * k * pulse });
     });
 
-    // Cổng Thế Giới Rồng: PortalVortexFilter GPU shader + các hạt bụi sao bị hút xoáy vào tâm cổng
+    // Cổng Thế Giới Rồng: PortalVortexFilter GPU shader + hiệu ứng hover mượt + hạt bụi sao hút xoáy vào tâm cổng
+    const hoverTarget = this.genesis && this.portalHovered ? 1 : 0;
+    this.portalHoverK = lerp(this.portalHoverK, hoverTarget, 1 - Math.exp(-dt * 9));
+    const hk = this.portalHoverK;
+
     this.portalFilter.time = t;
-    this.portalFilter.intensity = k;
+    this.portalFilter.swirl = lerp(3.9, 5.8, hk);
+    this.portalFilter.intensity = k * (1 + hk * 0.36);
     this.portalFilter.setGlowColorHex(
-      this.cosmicWeather === 'solar_storm' ? 0x52f2cc : this.cosmicWeather === 'meteor' ? 0x8be2ff : 0x70d8ff,
+      lerpColor(
+        this.cosmicWeather === 'solar_storm' ? 0x52f2cc : this.cosmicWeather === 'meteor' ? 0x8be2ff : 0x70d8ff,
+        0xffe48a,
+        hk * 0.55,
+      ),
     );
+
+    // Đồng bộ nhãn "Cổng Thế Giới Rồng" trên zoneLabelLayer (luôn nổi trên rồng) + phóng nhẹ 1.08x phát sáng vàng kim khi hover
+    if (this.portalLabel) {
+      this.portalLabel.alpha = k;
+      this.portalLabel.scale.set(1 + hk * 0.08);
+      this.portalLabel.style.fill = lerpColor(0xfff4c8, 0xffdf5c, hk);
+    }
+    this.portalLabelGlow.clear();
+    if (hk > 0.01) {
+      const gp = 0.85 + Math.sin(t * 5.2) * 0.15;
+      this.portalLabelGlow.ellipse(0, 0, 74, 15).fill({ color: 0xffd24a, alpha: 0.24 * hk * k * gp });
+      this.portalLabelGlow.ellipse(0, 0, 48, 9).fill({ color: 0xfff5c0, alpha: 0.2 * hk * k * gp });
+    }
+
     const G = this.portalG;
     G.clear();
-    const pulse = 0.96 + Math.sin(t * 2.6) * 0.04;
+    const pulse = (0.96 + Math.sin(t * 2.6) * 0.04) * (1 + hk * 0.06);
     this.portalPlane.scale.set(pulse);
+    if (hk > 0.02) {
+      G.ellipse(0, 0, 18 + hk * 8, 24 + hk * 10).fill({ color: 0xffe89e, alpha: 0.22 * hk * k });
+    }
     for (const d of this.portalDust) {
-      const pullBoost = 1 + (1 - d.dist / d.maxDist) * 1.9;
+      const pullBoost = (1 + (1 - d.dist / d.maxDist) * 1.9) * (1 + hk * 0.65);
       d.dist -= d.speed * pullBoost * dt;
-      d.angle += (1.1 + (1 - d.dist / d.maxDist) * 2.4) * dt;
+      d.angle += (1.1 + (1 - d.dist / d.maxDist) * 2.4 + hk * 1.4) * dt;
       if (d.dist <= 4) {
         d.dist = d.maxDist;
         d.angle = rand(0, Math.PI * 2);
@@ -997,7 +1063,7 @@ export class IslandEngine {
       const tailDist = Math.min(d.maxDist, d.dist + 8 + (1 - norm) * 10);
       const tx = Math.cos(tailAng) * tailDist * 0.78;
       const ty = Math.sin(tailAng) * tailDist * 1.06;
-      const a = Math.sin(norm * Math.PI) * 0.85 * k;
+      const a = Math.sin(norm * Math.PI) * (0.85 + hk * 0.15) * k;
       G.moveTo(tx, ty).lineTo(sx, sy).stroke({ width: d.size * 0.9, color: d.col, alpha: a * 0.55, cap: 'round' });
       G.circle(sx, sy, d.size * (0.65 + (1 - norm) * 0.45)).fill({ color: 0xffffff, alpha: a });
     }
@@ -1159,6 +1225,7 @@ export class IslandEngine {
     this.procIslandBase.addChild(ground);
     this.rimGlowG.blendMode = 'add';
     this.islandLightG.blendMode = 'add';
+    this.zoneHoverG.blendMode = 'add';
     this.clickFxGlow.blendMode = 'add';
     this.waterLayer.visible = false;
     this.buildCloudShadows();
@@ -1166,7 +1233,7 @@ export class IslandEngine {
     isl.addChild(this.procIslandBase);
     isl.addChild(this.waterLayer, this.waterMask);
     isl.addChild(this.cloudShadowLayer, this.cloudShadowMask);
-    isl.addChild(this.islandLightG);
+    isl.addChild(this.islandLightG, this.zoneHoverG);
     isl.addChild(this.streamG);
     isl.addChild(this.fxG, this.fxGlow, this.shrineGlowG, this.clickFxG, this.clickFxGlow);
     this.objects.sortableChildren = true;
@@ -1277,6 +1344,7 @@ export class IslandEngine {
       if (this.trail.length > 32) this.trail.shift();
     }
     if (this.panning) {
+      this.hoveredZone = null;
       const dx = gx - this.panning.sx, dy = gy - this.panning.sy;
       if (!this.panning.moved && Math.hypot(dx, dy) > 5) {
         this.panning.moved = true;
@@ -1290,7 +1358,23 @@ export class IslandEngine {
       return;
     }
     const d = this.drag;
-    if (!d) return;
+    if (!d) {
+      // Nhận diện hover chuột qua 5 vùng nguyên tố trên mặt đảo
+      if (this.portalHovered) {
+        this.hoveredZone = null;
+      } else {
+        const lp = this.objects.toLocal({ x: gx, y: gy });
+        let found: Element | null = null;
+        let bestD = Infinity;
+        for (const z of ZONES) {
+          const nd = Math.hypot((lp.x - z.x) / (z.r * 1.16), (lp.y - z.y) / (z.r * 0.76));
+          if (nd <= 1.0 && nd < bestD) { bestD = nd; found = z.el; }
+        }
+        this.hoveredZone = found;
+      }
+      return;
+    }
+    this.hoveredZone = null;
     if (!d.moved && Math.hypot(gx - d.sx, gy - d.sy) < 6) return;
     if (!d.moved) { d.moved = true; d.a.held = true; d.a.pending = null; this.app.canvas.style.cursor = 'grabbing'; }
     const p = this.objects.toLocal({ x: gx, y: gy });
@@ -1370,8 +1454,9 @@ export class IslandEngine {
     const baseX = w / 2, baseY = h * 0.45 + 18 * baseS;
     this.world.x = baseX + this.camOffX - this.par.x * 14;
     this.world.y = baseY + this.camOffY - this.par.y * 8;
-    // Chuyển động bồng bềnh nhẹ nhàng của toàn bộ Đảo Mây + trụ + rồng
-    this.island.y = Math.sin(this.t * 0.8) * 4;
+    // Vật lý lơ lửng 2.5D đa tần số + độ nghiêng vi mô cực êm cho toàn bộ Đảo Mây
+    this.island.y = Math.sin(this.t * 0.75) * 4.5 + Math.sin(this.t * 1.45) * 1.2;
+    this.island.rotation = Math.sin(this.t * 0.55) * 0.0045;
 
     for (const c of this.clouds) {
       c.s.x += c.speed * dt;
@@ -1380,12 +1465,12 @@ export class IslandEngine {
     }
 
     this.updateRain(dt, w, h);
-    this.waterFilter.time = this.t;
-    this.waterFilter.astral = gk;
+    this.syncWaterReflections(dt);
     this.drawAtmosphericRim(dt);
     this.updateCloudShadows(dt);
+    this.drawZoneHover(dt);
     this.drawStream();
-    this.drawShrineAmbient();
+    this.drawShrineAmbient(dt);
     this.drawEnvironmentFx(dt, w, h);
     this.updateClickEffects(dt);
 
@@ -1530,16 +1615,84 @@ export class IslandEngine {
       g.ellipse(bx, 125 + ph * 5, 5 + ph * 4, 2.5 + ph * 2)
         .fill({ color: 0xffffff, alpha: 0.32 * (1 - ph) });
     }
-    // Làn sương mù trắng bốc lên & lan tỏa ở chân thác lớn đổ xuống biển mây
+    // Làn sương mù trắng + bụi tinh tú phát quang nhẹ ở chân thác lớn (232, 312) hòa mượt vào không gian xung quanh
+    const gk = this.genesisK;
+    const mistCol = gk > 0.35
+      ? (this.cosmicWeather === 'solar_storm' ? 0x8efae0 : 0xc4d8ff)
+      : lerpColor(0xf4fbff, 0xbfd8ff, this.nightK * 0.65);
     for (let i = 0; i < 12; i++) {
       const ph = (t * 0.36 + i / 12) % 1;
-      const spread = (i % 2 === 0 ? 1 : -1) * (10 + ph * 44) + Math.sin(t * 1.2 + i * 1.7) * 14;
+      const spread = (i % 2 === 0 ? 1 : -1) * (10 + ph * 48) + Math.sin(t * 1.2 + i * 1.7) * 14;
       const bx = 232 + spread;
-      const by = 312 - ph * 38;
-      const r = 12 + ph * 26;
-      const a = Math.sin(ph * Math.PI) * 0.22;
-      g.ellipse(bx, by, r * 1.25, r * 0.72).fill({ color: 0xf4fbff, alpha: a });
-      g.ellipse(bx, by - 4, r * 0.72, r * 0.45).fill({ color: 0xffffff, alpha: a * 0.85 });
+      const by = 314 - ph * 42;
+      const r = 13 + ph * 28;
+      const a = Math.sin(ph * Math.PI) * 0.24;
+      g.ellipse(bx, by, r * 1.32, r * 0.74).fill({ color: mistCol, alpha: a });
+      g.ellipse(bx, by - 4, r * 0.74, r * 0.45).fill({ color: 0xffffff, alpha: a * 0.82 });
+    }
+    // Dải bụi tinh tú / sương phát quang tỏa nhẹ ở chân thác lớn
+    for (let i = 0; i < 10; i++) {
+      const ph = (t * 0.42 + i / 10) % 1;
+      const sx = 232 + Math.sin(t * 1.5 + i * 2.3) * (24 + ph * 34);
+      const sy = 312 - ph * 46;
+      const sa = Math.sin(ph * Math.PI) * (0.34 + gk * 0.42 + this.nightK * 0.22);
+      const sc = gk > 0.35 ? (i % 2 ? 0x9ef0ff : 0xe4b8ff) : (i % 2 ? 0xffffff : 0xd6f4ff);
+      g.circle(sx, sy, 4.2 * (1 - ph * 0.4)).fill({ color: sc, alpha: sa * 0.28 });
+      g.circle(sx, sy, 1.5 + (i % 2) * 0.8).fill({ color: 0xffffff, alpha: sa * 0.85 });
+    }
+  }
+
+  /** Đồng bộ màu phản chiếu mặt nước (uReflectTint & uSurge) theo thời tiết Hạ Giới và Cõi Ngân Hà */
+  private syncWaterReflections(dt: number) {
+    const gk = this.genesisK;
+    this.waterFilter.time = this.t;
+    this.waterFilter.astral = gk;
+
+    const lowerReflect = lerpColor(
+      lerpColor(0xffe8a6, 0x9cc8ff, this.nightK), // Ngày Nắng (vàng ấm) -> Đêm Trăng (trăng bạc xanh)
+      0xa6c8e8,                                    // Mưa Bão
+      this.stormK,
+    );
+    const auroraPhase = 0.5 + 0.5 * Math.sin(this.t * 1.3);
+    const cosmicReflect = this.cosmicWeather === 'solar_storm'
+      ? lerpColor(0x52f2cc, 0xc66cff, auroraPhase) // Bão Từ Vũ Trụ (cực quang ngọc lục bảo - tím)
+      : this.cosmicWeather === 'meteor'
+        ? lerpColor(0x88dcff, 0xfff0b8, this.meteors.length > 0 ? 0.55 : 0.18) // Mưa Sao Băng
+        : 0xa482ff; // Tinh Vân (tím lam)
+
+    const meteorPulse = gk > 0.2 && this.cosmicWeather === 'meteor' && this.meteors.length > 0
+      ? Math.min(0.45, this.meteors.length * 0.22)
+      : 0;
+    const stormSurge = Math.max(0, this.flash) * (1 - gk);
+    const cosmicSurge = this.cosmicLightning * gk;
+    const totalSurge = Math.min(1, Math.max(stormSurge, cosmicSurge, meteorPulse));
+
+    let targetReflect = lerpColor(lowerReflect, cosmicReflect, gk);
+    if (totalSurge > 0.05) {
+      targetReflect = lerpColor(targetReflect, 0xdcf4ff, Math.min(1, totalSurge * 0.85));
+    }
+    this.curWaterReflect = lerpColor(this.curWaterReflect, targetReflect, 1 - Math.exp(-dt * 4.5));
+    this.waterFilter.setReflectTintHex(this.curWaterReflect);
+    this.waterFilter.surge = totalSurge;
+  }
+
+  /** Vòng hào quang định vị mờ dịu (alpha ~0.18) dưới mặt cỏ khi rà chuột qua 5 vùng nguyên tố */
+  private drawZoneHover(dt: number) {
+    const g = this.zoneHoverG;
+    g.clear();
+    const kSmooth = 1 - Math.exp(-dt * 8.5);
+    for (const z of ZONES) {
+      const target = this.hoveredZone === z.el ? 1 : 0;
+      this.zoneHoverK[z.el] = lerp(this.zoneHoverK[z.el], target, kSmooth);
+      const hk = this.zoneHoverK[z.el];
+      if (hk < 0.01) continue;
+      const col = ELEMENT_INFO[z.el].color;
+      const pulse = 0.92 + Math.sin(this.t * 3.4 + z.x * 0.02) * 0.08;
+      const rx = z.r * 0.96 * pulse;
+      const ry = z.r * 0.54 * pulse;
+      g.ellipse(z.x, z.y, rx, ry).fill({ color: col, alpha: 0.14 * hk });
+      g.ellipse(z.x, z.y, rx * 1.02, ry * 1.02).stroke({ width: 2.2, color: col, alpha: 0.26 * hk });
+      g.ellipse(z.x, z.y, rx * 0.72, ry * 0.72).stroke({ width: 1.2, color: 0xffffff, alpha: 0.18 * hk });
     }
   }
 
@@ -1772,20 +1925,25 @@ export class IslandEngine {
     }
   }
 
-  /** Chỉ giữ các hạt tinh hoa bay lơ lửng rất nhẹ theo màu nguyên tố tại 5 khu vực (không vẽ khối/trụ đè lên đảo) */
-  private drawShrineAmbient() {
+  /** Hạt tinh hoa bay lơ lửng theo màu nguyên tố tại 5 khu vực; tăng tốc bay lên mượt khi rà chuột vào vùng đó */
+  private drawShrineAmbient(dt: number) {
     const g = this.shrineGlowG;
     g.clear();
     const t = this.t;
     const nightBoost = 1 + this.nightK * 0.65 + this.genesisK * 0.5;
     for (const z of ZONES) {
       const col = ELEMENT_INFO[z.el].color;
-      for (let i = 0; i < 5; i++) {
-        const ph = (t * 0.24 + i * 0.2 + z.x * 0.01) % 1;
-        const px = z.x + Math.sin(t * 1.2 + i * 2.3 + z.y) * 34;
-        const py = z.y + 8 - ph * 68;
-        const a = Math.sin(ph * Math.PI) * 0.48 * nightBoost;
-        g.circle(px, py, 1.8 + (i % 2) * 1.1).fill({ color: i % 2 ? 0xffffff : col, alpha: Math.min(0.85, a) });
+      const hk = this.zoneHoverK[z.el];
+      this.zoneEssencePhase[z.el] = (this.zoneEssencePhase[z.el] + dt * (0.24 + hk * 0.44)) % 1000;
+      const basePh = this.zoneEssencePhase[z.el];
+      const count = hk > 0.15 ? 8 : 5;
+      for (let i = 0; i < count; i++) {
+        const ph = (basePh + i / count + z.x * 0.01) % 1;
+        const px = z.x + Math.sin(t * (1.2 + hk * 0.8) + i * 2.3 + z.y) * (34 + hk * 10);
+        const py = z.y + 8 - ph * (68 + hk * 24);
+        const a = Math.sin(ph * Math.PI) * (0.48 + hk * 0.28) * nightBoost;
+        const r = (1.8 + (i % 2) * 1.1) * (1 + hk * 0.25);
+        g.circle(px, py, r).fill({ color: i % 2 ? 0xffffff : col, alpha: Math.min(0.92, a) });
       }
     }
   }
