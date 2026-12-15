@@ -9,6 +9,7 @@ import { drawDragon, type DragonState } from '../renderer/dragonArt';
 import {
   ENV_ASSETS, getCachedTexture, loadIslandCutoutTexture, loadParallaxCloudTextures, loadTextureSafe,
 } from '../renderer/assetLoader';
+import { CosmicNebulaFilter, PortalVortexFilter, WaterFlowFilter } from '../renderer/envShaders';
 import type { CosmicWeather, Weather } from '../store/gameStore';
 
 export interface IslandCallbacks {
@@ -33,16 +34,29 @@ const TIER_SCALE: Record<Tier, number> = {
   legendary: 1.0,
 };
 
-interface Zone { el: Element; x: number; y: number; r: number; food: { x: number; y: number }; color: number }
+interface Zone { el: Element; name: string; x: number; y: number; r: number; food: { x: number; y: number }; color: number }
 /** 5 khu vực khớp bố cục thật của main_floating_island.png */
 const ZONES: Zone[] = [
-  { el: 'kim', x: -210, y: -70, r: 120, food: { x: -195, y: -45 }, color: 0xc9d3dd },
-  { el: 'moc', x: -125, y: 75, r: 120, food: { x: -110, y: 90 }, color: 0x5fc25a },
-  { el: 'thuy', x: -55, y: -72, r: 95, food: { x: -45, y: -35 }, color: 0x3fa7e8 },
-  { el: 'hoa', x: 245, y: 20, r: 120, food: { x: 225, y: 40 }, color: 0xf0642d },
-  { el: 'tho', x: 45, y: 92, r: 120, food: { x: 55, y: 100 }, color: 0xd7a53f },
+  { el: 'kim', name: 'Mỏ Kim Quặng', x: -210, y: -70, r: 120, food: { x: -195, y: -45 }, color: 0xc9d3dd },
+  { el: 'moc', name: 'Rừng Thanh Mộc', x: -125, y: 75, r: 120, food: { x: -110, y: 90 }, color: 0x5fc25a },
+  { el: 'thuy', name: 'Hồ Nguồn Thủy', x: -55, y: -72, r: 95, food: { x: -45, y: -35 }, color: 0x3fa7e8 },
+  { el: 'hoa', name: 'Đồi Hỏa Diệm', x: 245, y: 20, r: 120, food: { x: 225, y: 40 }, color: 0xf0642d },
+  { el: 'tho', name: 'Cao Nguyên Hoàng Thổ', x: 45, y: 92, r: 120, food: { x: 55, y: 100 }, color: 0xd7a53f },
 ];
 const zoneOf = (el: Element) => ZONES.find((z) => z.el === el)!;
+
+/** Tâm dòng suối uốn lượn từ Hồ Nguồn Thủy tới miệng thác lớn trên main_floating_island.png */
+const STREAM_PTS: [number, number][] = [
+  [-60, -82], [-18, -56], [-4, -30], [-28, 0], [16, 26], [96, 46], [162, 76], [218, 122],
+];
+
+function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+  const u = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + u * dx), py - (y1 + u * dy));
+}
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -464,6 +478,33 @@ export class IslandEngine {
   private skySprite: Sprite | null = null;
   private astralSprite: Sprite | null = null;
   private islandSprite: Sprite | null = null;
+  private waterLayer = new Container();
+  private waterSprite: Sprite | null = null;
+  private waterMask = new Graphics();
+  private waterFilter = new WaterFlowFilter();
+  private nebulaFilter = new CosmicNebulaFilter();
+  private portalFilter = new PortalVortexFilter();
+  private portalPlane = new Graphics();
+  private portalDust: { angle: number; dist: number; maxDist: number; speed: number; size: number; col: number }[] = [];
+  private rimGlowG = new Graphics();
+  private islandLightG = new Graphics();
+  private cloudShadowLayer = new Container();
+  private cloudShadowMask = new Graphics();
+  private cloudShadows: { g: Graphics; x: number; y: number; speed: number; rx: number; ry: number }[] = [];
+  private clickFxG = new Graphics();
+  private clickFxGlow = new Graphics();
+  private zoneLabelLayer = new Container();
+  private waterSplashes: {
+    x: number; y: number; age: number; max: number;
+    drops: { x: number; y: number; vx: number; vy: number; r: number; col: number }[];
+  }[] = [];
+  private zoneBursts: {
+    x: number; y: number; col: number; age: number; max: number;
+    particles: { x: number; y: number; vx: number; vy: number; r: number; col: number }[];
+  }[] = [];
+  private floatingLabels: { text: Text; startY: number; age: number; max: number }[] = [];
+  private curRimColor = 0xffdf8a;
+  private curIslandTint = 0xfffaf0;
   private bgLayer = new Container();
   private skyG = new Graphics();
   private sunRaysG = new Graphics();
@@ -682,6 +723,8 @@ export class IslandEngine {
       this.astralSprite = new Sprite(astralTex);
       this.astralSprite.anchor.set(0.5);
       this.astralSprite.alpha = this.genesisK;
+      this.astralSprite.visible = this.genesisK > 0.01;
+      this.astralSprite.filters = [this.nebulaFilter];
       this.bgLayer.addChild(this.astralSprite);
     }
     if (islTex) {
@@ -690,7 +733,19 @@ export class IslandEngine {
       const scale = (RX * 2.24) / Math.max(1, islTex.width);
       this.islandSprite.scale.set(scale);
       this.procIslandBase.visible = false;
-      this.island.addChildAt(this.islandSprite, 0);
+      const baseIdx = Math.max(1, this.island.getChildIndex(this.procIslandBase));
+      this.island.addChildAt(this.islandSprite, baseIdx);
+
+      // Tạo lớp mặt nạ vùng nước (Hồ Nguồn Thủy, dòng suối giữa đảo & 2 thác nước) gắn WaterFlowFilter chạy trên GPU
+      this.waterLayer.removeChildren();
+      this.waterSprite = new Sprite(islTex);
+      this.waterSprite.anchor.set(0.5, 0.44);
+      this.waterSprite.scale.set(scale);
+      this.waterSprite.filters = [this.waterFilter];
+      this.buildWaterMask();
+      this.waterLayer.addChild(this.waterSprite);
+      this.waterLayer.mask = this.waterMask;
+      this.waterLayer.visible = true;
     }
     // Áp dụng texture mây từ parallax_clouds.png cho cả 3 tầng mây parallax
     if (cloudTexs.length > 0) {
@@ -715,11 +770,11 @@ export class IslandEngine {
     }
     if (this.astralSprite) {
       const sp = this.astralSprite;
-      // Phóng lớn hơn khung hình 1.38× để xoay cực chậm quanh tâm mà không hở góc
-      const diag = Math.hypot(w, h);
-      const sc = (diag * 1.06) / Math.max(1, Math.min(sp.texture.width, sp.texture.height));
+      // Dùng CosmicNebulaFilter domain warping thay cho xoay cứng; chỉ phủ dư 4% để tránh hở biên khi warp
+      const sc = Math.max(w / Math.max(1, sp.texture.width), h / Math.max(1, sp.texture.height)) * 1.04;
       sp.scale.set(sc);
       sp.position.set(w / 2, h / 2);
+      sp.rotation = 0;
     }
   }
 
@@ -738,15 +793,28 @@ export class IslandEngine {
     this.island.addChildAt(this.ritualG, 2);
     this.pillarG.blendMode = 'add';
     this.island.addChild(this.pillarG);
-    // Cổng Thế Giới Rồng: lồng khít bên trong khung Cổng Đá Khắc Rồng, đặt nhãn gọn phía trên đỉnh cổng để không bị rồng che khuất
+    // Cổng Thế Giới Rồng: mặt phẳng oval bán trong suốt gắn PortalVortexFilter lồng bên trong khung Cổng Đá Khắc Rồng
+    this.portalPlane.clear();
+    this.portalPlane.ellipse(0, 0, 36, 48).fill({ color: 0xffffff, alpha: 1 });
+    this.portalPlane.filters = [this.portalFilter];
+    this.portalPlane.blendMode = 'add';
+    this.portalPlane.alpha = 0.9;
     this.portalG.blendMode = 'add';
+    this.portalDust = Array.from({ length: 26 }, (_, i) => ({
+      angle: (i / 26) * Math.PI * 2 + rand(-0.2, 0.2),
+      dist: rand(18, 96),
+      maxDist: rand(68, 102),
+      speed: rand(26, 48),
+      size: rand(1.4, 3.0),
+      col: i % 3 === 0 ? 0x8be2ff : i % 3 === 1 ? 0xd9b8ff : 0xffe699,
+    }));
     const label = new Text({
       text: 'Cổng Thế Giới Rồng',
       style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 13, fontWeight: '800', fill: 0xfff4c8, stroke: { color: 0x26124d, width: 3.5 } },
     });
     label.anchor.set(0.5);
     label.position.set(0, -76); // phía trên đỉnh cổng đá, luôn thoáng rõ
-    this.portalC.addChild(this.portalG, label);
+    this.portalC.addChild(this.portalPlane, this.portalG, label);
     this.portalC.position.set(204, -134);
     this.portalC.zIndex = -120;
     this.portalC.eventMode = 'static';
@@ -786,12 +854,18 @@ export class IslandEngine {
     const k = this.genesisK;
     this.galaxyLayer.alpha = k;
     this.portalC.visible = k > 0.02;
+    if (this.astralSprite) this.astralSprite.visible = k > 0.01;
     this.ritualG.clear(); this.pillarG.clear(); this.galaxyDyn.clear();
     if (k <= 0.01) return;
     const w = this.app.screen.width, h = this.app.screen.height, t = this.t;
 
-    // Xoay cực chậm bầu trời Ngân Hà (astral_sky_bg.png)
-    if (this.astralSprite) this.astralSprite.rotation = t * 0.009;
+    // Cập nhật CosmicNebulaFilter chạy trực tiếp trên GPU (không xoay cứng astralSprite)
+    if (this.astralSprite) {
+      this.astralSprite.rotation = 0;
+      this.nebulaFilter.time = t;
+      this.nebulaFilter.intensity = k;
+      this.nebulaFilter.mood = this.cosmicWeather === 'solar_storm' ? 2 : this.cosmicWeather === 'meteor' ? 1 : 0;
+    }
 
     // Hàng trăm hạt sao nhấp nháy (twinkling starfield)
     for (const s of this.twinkleStars) {
@@ -898,37 +972,34 @@ export class IslandEngine {
       for (let L = 0; L < 2; L++) P.rect(p.x - 6 - L * 6, p.y - 240, 12 + L * 12, 240).fill({ color: col, alpha: (0.07 - L * 0.025) * k * pulse });
     });
 
-    // Cổng Thế Giới Rồng: xoáy năng lượng bán trong suốt (alpha ~0.6) để nhìn rõ vân chạm khắc gốc bên trong lòng cổng đá
+    // Cổng Thế Giới Rồng: PortalVortexFilter GPU shader + các hạt bụi sao bị hút xoáy vào tâm cổng
+    this.portalFilter.time = t;
+    this.portalFilter.intensity = k;
+    this.portalFilter.setGlowColorHex(
+      this.cosmicWeather === 'solar_storm' ? 0x52f2cc : this.cosmicWeather === 'meteor' ? 0x8be2ff : 0x70d8ff,
+    );
     const G = this.portalG;
     G.clear();
-    const pulse = 0.92 + Math.sin(t * 2.4) * 0.08;
-    // Chỉ vẽ viền & dải xoáy bán trong suốt, KHÔNG tô mảng trắng đục che tâm cổng
-    G.ellipse(0, 0, 31 * pulse, 42 * pulse).stroke({ width: 2.2, color: 0x8be2ff, alpha: 0.55 * k });
-    G.ellipse(0, 0, 22 * pulse, 31 * pulse).stroke({ width: 1.6, color: 0xd9b8ff, alpha: 0.48 * k });
-    for (let arm = 0; arm < 3; arm++) {
-      const rot = t * 1.1 + arm * 2.094;
-      let lx = 0, ly = 0;
-      for (let s = 1; s <= 10; s++) {
-        const rr = 4 + s * 2.6;
-        const an = rot + s * 0.42;
-        const px = Math.cos(an) * rr * 0.85;
-        const py = Math.sin(an) * rr * 1.18;
-        if (s > 1) {
-          G.moveTo(lx, ly).lineTo(px, py).stroke({
-            width: 2.2 * (1 - s / 13),
-            color: [0x70d8ff, 0xcba6ff, 0xffe49e][arm],
-            alpha: 0.62 * (1 - s / 13) * k,
-            cap: 'round',
-          });
-        }
-        lx = px; ly = py;
+    const pulse = 0.96 + Math.sin(t * 2.6) * 0.04;
+    this.portalPlane.scale.set(pulse);
+    for (const d of this.portalDust) {
+      const pullBoost = 1 + (1 - d.dist / d.maxDist) * 1.9;
+      d.dist -= d.speed * pullBoost * dt;
+      d.angle += (1.1 + (1 - d.dist / d.maxDist) * 2.4) * dt;
+      if (d.dist <= 4) {
+        d.dist = d.maxDist;
+        d.angle = rand(0, Math.PI * 2);
       }
-    }
-    for (let i = 0; i < 8; i++) {
-      const ph = (t * 0.3 + i / 8) % 1;
-      const sx = Math.sin(t * 1.2 + i * 2.1) * 22;
-      const sy = 16 - ph * 56;
-      G.circle(sx, sy, 1.5).fill({ color: i % 2 ? 0xffffff : 0xffe699, alpha: Math.sin(ph * Math.PI) * 0.65 * k });
+      const norm = d.dist / d.maxDist;
+      const sx = Math.cos(d.angle) * d.dist * 0.78;
+      const sy = Math.sin(d.angle) * d.dist * 1.06;
+      const tailAng = d.angle - 0.14;
+      const tailDist = Math.min(d.maxDist, d.dist + 8 + (1 - norm) * 10);
+      const tx = Math.cos(tailAng) * tailDist * 0.78;
+      const ty = Math.sin(tailAng) * tailDist * 1.06;
+      const a = Math.sin(norm * Math.PI) * 0.85 * k;
+      G.moveTo(tx, ty).lineTo(sx, sy).stroke({ width: d.size * 0.9, color: d.col, alpha: a * 0.55, cap: 'round' });
+      G.circle(sx, sy, d.size * (0.65 + (1 - norm) * 0.45)).fill({ color: 0xffffff, alpha: a });
     }
     this.portalC.alpha = k;
   }
@@ -1086,12 +1157,75 @@ export class IslandEngine {
     // hoa văn từng khu
     this.zoneGround(ground);
     this.procIslandBase.addChild(ground);
+    this.rimGlowG.blendMode = 'add';
+    this.islandLightG.blendMode = 'add';
+    this.clickFxGlow.blendMode = 'add';
+    this.waterLayer.visible = false;
+    this.buildCloudShadows();
+    isl.addChild(this.rimGlowG);
     isl.addChild(this.procIslandBase);
+    isl.addChild(this.waterLayer, this.waterMask);
+    isl.addChild(this.cloudShadowLayer, this.cloudShadowMask);
+    isl.addChild(this.islandLightG);
     isl.addChild(this.streamG);
-    isl.addChild(this.fxG, this.fxGlow, this.shrineGlowG);
+    isl.addChild(this.fxG, this.fxGlow, this.shrineGlowG, this.clickFxG, this.clickFxGlow);
     this.objects.sortableChildren = true;
     isl.addChild(this.objects);
-    isl.addChild(this.linkG, this.envFxG, this.envFxGlow, this.fallG);
+    isl.addChild(this.linkG, this.envFxG, this.envFxGlow, this.fallG, this.zoneLabelLayer);
+  }
+
+  /** Mặt nạ vùng nước bám theo đúng Hồ Nguồn Thủy, dòng suối uốn lượn & 2 thác nước trên main_floating_island.png */
+  private buildWaterMask() {
+    const m = this.waterMask;
+    m.clear();
+    // 1. Thác nước nhỏ phía trên đổ vào Hồ Nguồn Thủy
+    m.roundRect(-84, -164, 30, 86, 12).fill(0xffffff);
+    // 2. Hồ Nguồn Thủy
+    m.ellipse(-52, -84, 54, 24).fill(0xffffff);
+    // 3. Dòng suối uốn lượn giữa đảo theo STREAM_PTS
+    m.moveTo(STREAM_PTS[0][0], STREAM_PTS[0][1]);
+    for (let i = 1; i < STREAM_PTS.length; i++) {
+      const prev = STREAM_PTS[i - 1];
+      const curr = STREAM_PTS[i];
+      const mx = (prev[0] + curr[0]) * 0.5;
+      const my = (prev[1] + curr[1]) * 0.5;
+      m.quadraticCurveTo(prev[0], prev[1], mx, my);
+    }
+    const last = STREAM_PTS[STREAM_PTS.length - 1];
+    m.lineTo(last[0], last[1]);
+    m.stroke({ width: 42, color: 0xffffff, cap: 'round', join: 'round' });
+    // Miệng thác lớn hơi mở rộng trước khi đổ xuống vách đá
+    m.ellipse(222, 124, 38, 18).fill(0xffffff);
+    // 4. Thác nước lớn bên phải đổ xuống biển mây
+    m.poly([
+      200, 118,
+      264, 122,
+      272, 326,
+      196, 326,
+    ]).fill(0xffffff);
+  }
+
+  /** Lớp bóng mây trôi bán trong suốt (multiply, alpha 0.08) trên mặt cỏ Đảo Mây ở Hạ Giới */
+  private buildCloudShadows() {
+    this.cloudShadowMask.clear();
+    this.cloudShadowMask.ellipse(0, -6, RX * 0.92, RY * 0.92).fill(0xffffff);
+    this.cloudShadowLayer.blendMode = 'multiply';
+    this.cloudShadowLayer.mask = this.cloudShadowMask;
+    this.cloudShadowLayer.removeChildren();
+    this.cloudShadows = [];
+    for (let i = 0; i < 5; i++) {
+      const g = new Graphics();
+      const rx = rand(110, 175);
+      const ry = rand(44, 72);
+      g.ellipse(0, 0, rx, ry).fill({ color: 0x3b4d6b, alpha: 0.08 });
+      g.ellipse(rx * 0.38, -ry * 0.12, rx * 0.68, ry * 0.72).fill({ color: 0x3b4d6b, alpha: 0.065 });
+      g.ellipse(-rx * 0.34, ry * 0.14, rx * 0.58, ry * 0.62).fill({ color: 0x3b4d6b, alpha: 0.06 });
+      const x = rand(-RX - 120, RX + 120);
+      const y = rand(-RY * 0.72, RY * 0.72);
+      g.position.set(x, y);
+      this.cloudShadowLayer.addChild(g);
+      this.cloudShadows.push({ g, x, y, speed: rand(16, 28), rx, ry });
+    }
   }
 
   private zoneGround(g: Graphics) {
@@ -1166,11 +1300,14 @@ export class IslandEngine {
   private onUp() {
     if (this.panning) {
       const moved = this.panning.moved;
+      const sx = this.panning.sx;
+      const sy = this.panning.sy;
       this.panning = null;
       this.app.canvas.style.cursor = '';
       if (!moved) {
         this.setSelected(null);
         this.cb.onSelect(null);
+        this.handleIslandClick(sx, sy);
       }
       return;
     }
@@ -1243,9 +1380,14 @@ export class IslandEngine {
     }
 
     this.updateRain(dt, w, h);
+    this.waterFilter.time = this.t;
+    this.waterFilter.astral = gk;
+    this.drawAtmosphericRim(dt);
+    this.updateCloudShadows(dt);
     this.drawStream();
     this.drawShrineAmbient();
     this.drawEnvironmentFx(dt, w, h);
+    this.updateClickEffects(dt);
 
     // rồng: cập nhật hành vi + lực đẩy tách khoảng cách (separation steering >= 110px)
     const actorList = [...this.actors.values()];
@@ -1317,61 +1459,316 @@ export class IslandEngine {
   }
 
   /**
-   * Giữ nguyên 100% dòng suối & thác nước vẽ tay gốc trên main_floating_island.png.
-   * Chỉ phủ hạt bọt nước trắng bán trong suốt (alpha 0.35, 2–4px) và ánh lấp lánh nhẹ dọc lòng suối/thác.
+   * Kết hợp WaterFlowFilter GPU shader với vệt bọt trắng mềm (water foam streaks)
+   * và làn sương mù trắng bốc lên ở chân thác lớn đổ xuống biển mây.
    */
   private drawStream() {
     const g = this.streamG;
     g.clear();
     const t = this.t;
 
-    // 1. Thác nước nhỏ phía trên (đổ xuống Hồ Nguồn Thủy: x ≈ -68, y từ -158 đến -84)
-    for (let i = 0; i < 10; i++) {
-      const ph = (t * 0.85 + i / 10) % 1;
-      const x = -70 + Math.sin(i * 2.1 + t * 2) * 8;
-      const y = -156 + ph * 72;
-      g.circle(x, y, 2 + (i % 3) * 0.7).fill({ color: 0xffffff, alpha: 0.35 * Math.sin(ph * Math.PI) });
+    // 1. Thác nước nhỏ phía trên (đổ xuống Hồ Nguồn Thủy: x ≈ -70, y từ -158 đến -84)
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.92 + i / 6) % 1;
+      const lane = ((i % 3) - 1) * 6;
+      const x = -70 + lane + Math.sin(t * 2.4 + i * 1.9) * 2.2;
+      const y0 = -158 + ph * 64;
+      const len = 12 + (i % 2) * 8;
+      const a = Math.sin(ph * Math.PI) * 0.42;
+      g.moveTo(x, y0).lineTo(x + Math.sin(t * 3 + i) * 1.5, y0 + len)
+        .stroke({ width: 2.2, color: 0xf4fcff, alpha: a, cap: 'round' });
     }
-    // Bọt nhẹ chân thác trên
+    // Bọt sóng & sương mù nhẹ chân thác trên
     for (let i = 0; i < 4; i++) {
-      const rp = (t * 0.45 + i / 4) % 1;
-      g.ellipse(-62 + (i - 1.5) * 6, -84, 5 + rp * 20, 2 + rp * 8)
-        .stroke({ width: 1.2, color: 0xffffff, alpha: 0.32 * (1 - rp) });
+      const rp = (t * 0.48 + i / 4) % 1;
+      g.ellipse(-64 + (i - 1.5) * 6, -84, 6 + rp * 22, 2.4 + rp * 9)
+        .stroke({ width: 1.4, color: 0xffffff, alpha: 0.36 * (1 - rp) });
+      g.circle(-66 + Math.sin(t * 1.4 + i * 2.1) * 12, -84 - rp * 10, 5 + rp * 7)
+        .fill({ color: 0xf0fbff, alpha: 0.16 * Math.sin(rp * Math.PI) });
     }
 
-    // 2. Dòng suối uốn lượn giữa đảo (bọt nước nhẹ + ánh lấp lánh shimmer chạy dọc đường cong tự nhiên)
-    const streamPts: [number, number][] = [
-      [-60, -82], [-18, -56], [-4, -30], [-28, 0], [16, 26], [96, 46], [162, 76], [218, 122],
-    ];
-    for (let i = 0; i < 18; i++) {
-      const u = ((t * 0.22 + i / 18) % 1) * (streamPts.length - 1);
-      const seg = Math.min(streamPts.length - 2, Math.floor(u));
+    // 2. Dòng suối uốn lượn giữa đảo: vệt bọt trắng mềm (foam streaks) + ánh lấp lánh chạy dọc STREAM_PTS
+    for (let i = 0; i < 16; i++) {
+      const u = ((t * 0.24 + i / 16) % 1) * (STREAM_PTS.length - 1);
+      const seg = Math.min(STREAM_PTS.length - 2, Math.floor(u));
       const f = u - seg;
-      const px = lerp(streamPts[seg][0], streamPts[seg + 1][0], f) + Math.sin(t * 2.5 + i) * 5;
-      const py = lerp(streamPts[seg][1], streamPts[seg + 1][1], f) + Math.cos(t * 2 + i) * 2.5;
-      g.circle(px, py, 2 + (i % 2) * 1.1).fill({ color: 0xffffff, alpha: 0.35 });
+      const x0 = STREAM_PTS[seg][0], y0 = STREAM_PTS[seg][1];
+      const x1 = STREAM_PTS[seg + 1][0], y1 = STREAM_PTS[seg + 1][1];
+      const dx = x1 - x0, dy = y1 - y0;
+      const d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+      const perp = ((i % 3) - 1) * 6 + Math.sin(t * 2.3 + i) * 3;
+      const px = lerp(x0, x1, f) - uy * perp;
+      const py = lerp(y0, y1, f) + ux * perp;
+      const streakLen = 7 + (i % 3) * 4;
+      const fade = Math.sin(clamp(u / (STREAM_PTS.length - 1), 0, 1) * Math.PI);
+      g.moveTo(px - ux * streakLen * 0.5, py - uy * streakLen * 0.5)
+        .lineTo(px + ux * streakLen * 0.5, py + uy * streakLen * 0.5)
+        .stroke({ width: 1.8 + (i % 2) * 0.7, color: 0xffffff, alpha: 0.34 * fade, cap: 'round' });
       if (i % 3 === 0) {
         const spark = 0.35 + 0.65 * Math.abs(Math.sin(t * 4.5 + i * 1.7));
         g.moveTo(px - 3.5, py).lineTo(px + 3.5, py).moveTo(px, py - 2.5).lineTo(px, py + 2.5)
-          .stroke({ width: 1.1, color: this.genesisK > 0.4 ? 0xb8f0ff : 0xfff8d6, alpha: 0.55 * spark });
+          .stroke({ width: 1.1, color: this.genesisK > 0.4 ? 0xb8f0ff : 0xfff8d6, alpha: 0.58 * spark });
       }
     }
 
-    // 3. Thác nước lớn bên phải đổ xuống biển mây (x ≈ +233, y từ +128 đến +312)
-    for (let i = 0; i < 22; i++) {
-      const ph = (t * 0.75 + i / 22) % 1;
-      const lane = ((i % 5) - 2) * 8;
-      const x = 232 + lane + Math.sin(t * 2 + i) * 3;
-      const y = 128 + ph * 184;
-      const r = 2 + (i % 3) * 0.9;
-      g.circle(x, y, r).fill({ color: 0xffffff, alpha: 0.35 * Math.sin(ph * Math.PI) });
+    // 3. Thác nước lớn bên phải đổ xuống biển mây (x ≈ +232, y từ +124 đến +316): vệt bọt dài + sương mù bốc lên
+    for (let i = 0; i < 16; i++) {
+      const ph = (t * 0.88 + i / 16) % 1;
+      const lane = ((i % 5) - 2) * 10;
+      const x = 232 + lane + Math.sin(t * 2.1 + i * 1.3) * 2.6;
+      const y = 124 + ph * 176;
+      const streakLen = 16 + (i % 3) * 10;
+      const a = Math.sin(ph * Math.PI) * 0.44;
+      g.moveTo(x, y).lineTo(x + Math.sin(t * 2.5 + i) * 1.8, y + streakLen)
+        .stroke({ width: 2.2 + (i % 2) * 1.1, color: 0xf6fdff, alpha: a, cap: 'round' });
     }
-    // Bọt trắng nhẹ ở chân thác lớn
-    for (let i = 0; i < 6; i++) {
-      const ph = (t * 0.55 + i / 6) % 1;
-      const bx = 232 + Math.sin(t * 1.6 + i * 1.8) * 26;
-      const by = 304 - ph * 16;
-      g.circle(bx, by, 3 + ph * 8).fill({ color: 0xffffff, alpha: 0.24 * (1 - ph) });
+    // Bọt trắng ở miệng thác lớn
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * 0.6 + i / 5) % 1;
+      const bx = 212 + i * 10 + Math.sin(t * 2 + i) * 3;
+      g.ellipse(bx, 125 + ph * 5, 5 + ph * 4, 2.5 + ph * 2)
+        .fill({ color: 0xffffff, alpha: 0.32 * (1 - ph) });
+    }
+    // Làn sương mù trắng bốc lên & lan tỏa ở chân thác lớn đổ xuống biển mây
+    for (let i = 0; i < 12; i++) {
+      const ph = (t * 0.36 + i / 12) % 1;
+      const spread = (i % 2 === 0 ? 1 : -1) * (10 + ph * 44) + Math.sin(t * 1.2 + i * 1.7) * 14;
+      const bx = 232 + spread;
+      const by = 312 - ph * 38;
+      const r = 12 + ph * 26;
+      const a = Math.sin(ph * Math.PI) * 0.22;
+      g.ellipse(bx, by, r * 1.25, r * 0.72).fill({ color: 0xf4fbff, alpha: a });
+      g.ellipse(bx, by - 4, r * 0.72, r * 0.45).fill({ color: 0xffffff, alpha: a * 0.85 });
+    }
+  }
+
+  /** Hào quang viền khí quyển (Atmospheric Rim Glow) quanh vách đá Đảo Mây + đồng bộ ánh sáng mặt đảo theo thời tiết */
+  private drawAtmosphericRim(dt: number) {
+    const gk = this.genesisK;
+    // Chọn màu hào quang & tông ánh sáng mặt đảo theo Hạ Giới hoặc Cõi Ngân Hà
+    const lowerRim = lerpColor(lerpColor(0xffdf8a, 0x6ea8ff, this.nightK), 0x7394b8, this.stormK);
+    const lowerTint = lerpColor(lerpColor(0xfffaf0, 0xc0ccf0, this.nightK), 0x9aa6b8, this.stormK);
+    const cosmicRim = this.cosmicWeather === 'solar_storm'
+      ? 0x4ef5c8
+      : this.cosmicWeather === 'meteor'
+        ? 0x76dcff
+        : 0xa86bff;
+    const cosmicTint = this.cosmicWeather === 'solar_storm'
+      ? 0xd4ecff
+      : this.cosmicWeather === 'meteor'
+        ? 0xdceeff
+        : 0xddd4ff;
+
+    let targetRim = lerpColor(lowerRim, cosmicRim, gk);
+    let targetTint = lerpColor(lowerTint, cosmicTint, gk);
+    // Chớp sáng đồng bộ khi có sét bão hoặc sét cực quang
+    const flashBoost = Math.max(Math.max(0, this.flash) * (1 - gk), this.cosmicLightning * gk);
+    if (flashBoost > 0.02) {
+      targetRim = lerpColor(targetRim, 0xeef6ff, Math.min(1, flashBoost * 0.85));
+      targetTint = lerpColor(targetTint, 0xffffff, Math.min(1, flashBoost * 0.6));
+    }
+
+    const kSmooth = 1 - Math.exp(-dt * 3.5);
+    this.curRimColor = lerpColor(this.curRimColor, targetRim, kSmooth);
+    this.curIslandTint = lerpColor(this.curIslandTint, targetTint, kSmooth);
+
+    if (this.islandSprite) this.islandSprite.tint = this.curIslandTint;
+    if (this.waterSprite) this.waterSprite.tint = this.curIslandTint;
+
+    const g = this.rimGlowG;
+    g.clear();
+    const pulse = 0.86 + Math.sin(this.t * 1.4) * 0.14 + flashBoost * 0.45;
+    const baseAlpha = (0.14 + gk * 0.12 + this.nightK * 0.05) * pulse;
+    // Hào quang mềm bao quanh viền trên & chóp đá lơ lửng phía dưới Đảo Mây
+    g.ellipse(0, 18, RX * 1.07, RY * 1.12).fill({ color: this.curRimColor, alpha: baseAlpha * 0.42 });
+    g.ellipse(0, 4, RX * 1.01, RY * 1.03).stroke({ width: 16, color: this.curRimColor, alpha: baseAlpha * 0.55 });
+    g.ellipse(0, 128, RX * 0.62, 165).fill({ color: this.curRimColor, alpha: baseAlpha * 0.36 });
+    g.ellipse(0, 4, RX * 0.99, RY * 0.99).stroke({ width: 5, color: 0xffffff, alpha: baseAlpha * 0.35 });
+
+    // Ánh sáng khí quyển dịu chiếu lên mặt trên đảo
+    const lg = this.islandLightG;
+    lg.clear();
+    lg.ellipse(-30, -32, RX * 0.78, RY * 0.66)
+      .fill({ color: this.curRimColor, alpha: (0.045 + gk * 0.035 + flashBoost * 0.08) * pulse });
+  }
+
+  /** Cập nhật bóng mây trôi ngang qua thảm cỏ Đảo Mây (chỉ hiện ở Hạ Giới, đồng bộ tốc độ gió) */
+  private updateCloudShadows(dt: number) {
+    const gk = this.genesisK;
+    const visAlpha = Math.max(0, (1 - gk * 1.4) * (1 - this.nightK * 0.55));
+    this.cloudShadowLayer.visible = visAlpha > 0.02;
+    if (!this.cloudShadowLayer.visible) return;
+    this.cloudShadowLayer.alpha = visAlpha;
+    const windMult = 1 + this.stormK * 1.55;
+    for (const cs of this.cloudShadows) {
+      cs.x += cs.speed * windMult * dt;
+      if (cs.x - cs.rx > RX + 140) {
+        cs.x = -RX - cs.rx - rand(40, 180);
+        cs.y = rand(-RY * 0.72, RY * 0.72);
+      }
+      cs.g.position.set(cs.x, cs.y);
+    }
+  }
+
+  /** Kiểm tra tọa độ local trên đảo có nằm trên Hồ Nguồn Thủy, dòng suối hoặc 2 thác nước không */
+  private isPointInWater(x: number, y: number): boolean {
+    // Hồ Nguồn Thủy
+    if (Math.hypot((x + 52) / 58, (y + 84) / 28) <= 1) return true;
+    // Thác nước nhỏ phía trên
+    if (distToSegment(x, y, -70, -160, -64, -84) <= 22) return true;
+    // Dòng suối uốn lượn giữa đảo
+    for (let i = 0; i < STREAM_PTS.length - 1; i++) {
+      const [x1, y1] = STREAM_PTS[i], [x2, y2] = STREAM_PTS[i + 1];
+      if (distToSegment(x, y, x1, y1, x2, y2) <= 26) return true;
+    }
+    // Thác nước lớn bên phải
+    if (distToSegment(x, y, 232, 120, 232, 320) <= 36) return true;
+    return false;
+  }
+
+  /** Xử lý click trực tiếp lên môi trường Đảo Mây (khi không bấm trúng rồng hoặc cổng) */
+  private handleIslandClick(gx: number, gy: number) {
+    const p = this.objects.toLocal({ x: gx, y: gy });
+    const inWater = this.isPointInWater(p.x, p.y);
+    const inIsland = Math.hypot(p.x / (RX * 1.02), p.y / (RY * 1.06)) <= 1;
+
+    if (inWater) {
+      const drops = Array.from({ length: 12 }, (_, i) => {
+        const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+        const spd = rand(55, 120);
+        return {
+          x: p.x + rand(-6, 6),
+          y: p.y + rand(-3, 3),
+          vx: Math.cos(ang) * spd * 0.75 + rand(-18, 18),
+          vy: Math.sin(ang) * spd - rand(25, 55),
+          r: rand(1.8, 3.6),
+          col: i % 2 === 0 ? 0xffffff : 0x8be4ff,
+        };
+      });
+      this.waterSplashes.push({ x: p.x, y: p.y, age: 0, max: 1.25, drops });
+      if (this.waterSplashes.length > 8) this.waterSplashes.shift();
+    }
+
+    if (!inIsland && !inWater) return;
+
+    // Tìm vùng nguyên tố chứa điểm click
+    let hitZone: Zone | null = null;
+    let bestD = Infinity;
+    for (const z of ZONES) {
+      const nd = Math.hypot((p.x - z.x) / (z.r * 1.18), (p.y - z.y) / (z.r * 0.78));
+      if (nd <= 1.0 && nd < bestD) {
+        bestD = nd;
+        hitZone = z;
+      }
+    }
+    if (hitZone) {
+      const col = ELEMENT_INFO[hitZone.el].color;
+      const particles = Array.from({ length: 20 }, (_, i) => {
+        const a = (i / 20) * Math.PI * 2 + rand(-0.18, 0.18);
+        const spd = rand(42, 115);
+        return {
+          x: p.x,
+          y: p.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd * 0.55 - rand(32, 78),
+          r: rand(2.2, 4.4),
+          col: i % 3 === 0 ? 0xffffff : col,
+        };
+      });
+      this.zoneBursts.push({ x: p.x, y: p.y, col, age: 0, max: 1.15, particles });
+      if (this.zoneBursts.length > 6) this.zoneBursts.shift();
+
+      const label = new Text({
+        text: `✦ ${hitZone.name} ✦`,
+        style: {
+          fontFamily: 'Baloo 2, Nunito, sans-serif',
+          fontSize: 15,
+          fontWeight: '800',
+          fill: 0xfff8e6,
+          stroke: { color: lerpColor(col, 0x161224, 0.72), width: 4 },
+        },
+      });
+      label.anchor.set(0.5);
+      label.position.set(p.x, p.y - 14);
+      label.alpha = 0;
+      this.zoneLabelLayer.addChild(label);
+      this.floatingLabels.push({ text: label, startY: p.y - 14, age: 0, max: 1.75 });
+    }
+  }
+
+  /** Cập nhật & vẽ hiệu ứng click mặt nước (3 vòng sóng + tia nước) và cộng hưởng 5 vùng nguyên tố */
+  private updateClickEffects(dt: number) {
+    const g = this.clickFxG;
+    const gl = this.clickFxGlow;
+    g.clear();
+    gl.clear();
+
+    // 1. Sóng đồng tâm (3 vòng) + tia nước bắn lên khi click vùng nước
+    for (let i = this.waterSplashes.length - 1; i >= 0; i--) {
+      const sp = this.waterSplashes[i];
+      sp.age += dt;
+      if (sp.age >= sp.max) { this.waterSplashes.splice(i, 1); continue; }
+      for (let ring = 0; ring < 3; ring++) {
+        const delay = ring * 0.14;
+        const u = (sp.age - delay) / (sp.max - delay);
+        if (u <= 0 || u >= 1) continue;
+        const ease = 1 - Math.pow(1 - u, 2.2);
+        const rx = 8 + ease * (48 + ring * 10);
+        const ry = 3.5 + ease * (20 + ring * 4);
+        const a = (1 - u) * (0.78 - ring * 0.14);
+        g.ellipse(sp.x, sp.y, rx, ry).stroke({ width: 2.2 * (1 - u) + 0.6, color: 0xffffff, alpha: a });
+        gl.ellipse(sp.x, sp.y, rx * 0.96, ry * 0.96).stroke({ width: 3.5 * (1 - u), color: 0x7ce4ff, alpha: a * 0.55 });
+      }
+      for (const d of sp.drops) {
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vy += 260 * dt;
+        const lifeK = clamp(1 - sp.age / 0.72, 0, 1);
+        if (lifeK > 0) {
+          g.circle(d.x, d.y, d.r * lifeK).fill({ color: d.col, alpha: 0.9 * lifeK });
+          gl.circle(d.x, d.y, d.r * 1.9 * lifeK).fill({ color: 0x8be4ff, alpha: 0.28 * lifeK });
+        }
+      }
+    }
+
+    // 2. Cộng hưởng địa hình 5 vùng nguyên tố: ánh sáng mặt đất rực lên + bùng nổ hạt nguyên tố
+    for (let i = this.zoneBursts.length - 1; i >= 0; i--) {
+      const b = this.zoneBursts[i];
+      b.age += dt;
+      if (b.age >= b.max) { this.zoneBursts.splice(i, 1); continue; }
+      const u = b.age / b.max;
+      const flashA = Math.sin(Math.min(1, u * 1.4) * Math.PI) * (1 - u * 0.6);
+      const rad = 18 + (1 - Math.pow(1 - u, 2.5)) * 78;
+      gl.ellipse(b.x, b.y, rad * 1.15, rad * 0.52).fill({ color: b.col, alpha: 0.24 * flashA });
+      gl.ellipse(b.x, b.y, rad, rad * 0.44).stroke({ width: 3 * (1 - u) + 0.8, color: b.col, alpha: 0.8 * (1 - u) });
+      gl.ellipse(b.x, b.y, rad * 0.65, rad * 0.28).stroke({ width: 1.8 * (1 - u), color: 0xffffff, alpha: 0.7 * (1 - u) });
+      for (const pt of b.particles) {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.exp(-dt * 2.2);
+        pt.vy += 85 * dt;
+        const pa = 1 - u;
+        gl.circle(pt.x, pt.y, pt.r * 2.1 * pa).fill({ color: pt.col, alpha: 0.26 * pa });
+        gl.circle(pt.x, pt.y, pt.r * pa).fill({ color: 0xffffff, alpha: 0.92 * pa });
+      }
+    }
+
+    // 3. Tên vùng đất nổi mượt mà rồi mờ dần
+    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
+      const fl = this.floatingLabels[i];
+      fl.age += dt;
+      if (fl.age >= fl.max) {
+        fl.text.destroy();
+        this.floatingLabels.splice(i, 1);
+        continue;
+      }
+      const u = fl.age / fl.max;
+      const fadeIn = clamp(u / 0.16, 0, 1);
+      const fadeOut = clamp((1 - u) / 0.35, 0, 1);
+      fl.text.alpha = fadeIn * fadeOut;
+      fl.text.y = fl.startY - (1 - Math.pow(1 - u, 2)) * 34;
+      fl.text.scale.set(0.88 + fadeIn * 0.12);
     }
   }
 
