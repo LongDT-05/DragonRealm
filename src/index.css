@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Baloo 2", "Nunito", system-ui, sans-serif;
+  --font-body: "Nunito", system-ui, sans-serif;
+  --color-paper: #f7e9c6;
+  --color-paper-dark: #e9d29c;
+  --color-ink: #4a3220;
+  --color-ink-soft: #7a5a3a;
+  --color-leather: #8a5a2e;
+  --color-gold: #e8a016;
+}
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background: #1c2a3a;
+  user-select: none;
+}
+canvas { display: block; touch-action: none; }
+
+.notebook {
+  background:
+    repeating-linear-gradient(transparent 0 27px, rgba(138, 90, 46, 0.12) 27px 28px),
+    linear-gradient(135deg, #fbefd0, #f1dcaa);
+  border: 3px solid var(--color-leather);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #5e3b1b, 0 10px 24px rgba(40, 20, 0, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.btn-ink {
+  font-family: var(--font-display);
+  font-weight: 700;
+  border: 2px solid var(--color-leather);
+  background: linear-gradient(#fff3d0, #ecd196);
+  border-radius: 10px;
+  padding: 4px 12px;
+  box-shadow: 0 3px 0 #8a5a2e;
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+  cursor: pointer;
+}
+.btn-ink:hover { filter: brightness(1.06); }
+.btn-ink:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a5a2e; }
+.btn-ink[data-active="true"] {
+  background: linear-gradient(#ffd56a, #f0a92c);
+  color: #3b2410;
+}
+.btn-ink:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); }
+.font-display { font-family: var(--font-display); }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: #b78a4d; border-radius: 6px; }
+
+/* ---- Khung 6 b?c hi?m ---- */
+.tier-frame {
+  border: 3px solid var(--tc, #9a8c70);
+  border-radius: 12px;
+  box-shadow: 0 2px 0 rgba(94, 59, 27, 0.35), 0 0 10px color-mix(in srgb, var(--tc) 45%, transparent);
+  background: rgba(255, 255, 255, 0.72);
+}
+.tier-legendary {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#fff8dc, #fff1bd) padding-box,
+    linear-gradient(120deg, #ffd24a, #fff6b0, #ff9a3a, #ffe27a, #ffd24a) border-box;
+  background-size: 100% 100%, 300% 300%;
+  animation: shimmer 3s linear infinite;
+  box-shadow: 0 0 14px rgba(255, 200, 60, 0.75), 0 2px 0 rgba(94, 59, 27, 0.35);
+}
+@keyframes shimmer { to { background-position: 0 0, 300% 300%; } }
+.tier-epic { box-shadow: 0 0 12px rgba(155, 79, 209, 0.6), 0 2px 0 rgba(94, 59, 27, 0.35); }
+.tier-ancient { background: linear-gradient(#fff2dc, #f5dcb0); }
