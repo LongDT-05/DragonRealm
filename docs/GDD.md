@@ -1,6 +1,6 @@
-# LONG GIỚI (DRAGON REALM) — MASTER PRODUCTION GDD v5.2
+# LONG GIỚI (DRAGON REALM) — MASTER PRODUCTION GDD v5.3
 
-**Phiên bản:** v5.2 (Bản Chốt Sản Xuất — Production Freeze)  
+**Phiên bản:** v5.3 (Final Production Freeze — Khóa Sản Xuất)  
 **Ngày cập nhật:** 17/12/2026  
 **Thể loại:** Game Web 2.5D Nuôi Rồng Sinh Thái, Lai Tạo Khắc Ấn & Chiến Thuật Vẽ Trận Pháp (Chơi cùng bạn bè)  
 **Nền tảng:** Web App (Vercel + Supabase) & tùy chọn đóng gói PC Standalone (`.exe` qua Tauri)
@@ -18,7 +18,7 @@
 
 ### 1.2. Cách mở cốt truyện mới & Lợi ích
 * **Mở khóa Chương Chính Truyện (Chương 1 $\rightarrow$ 5):** Vượt ải PvE mốc + Hạ Boss chương (*Thạch Giáp, Lôi Ưng, Kính Yêu*) + Đạt mốc Lv Long Chủ.
-* **Lợi ích khi hoàn thành chương:** Nâng **trần cấp độ rồng** ($8 \rightarrow 16 \rightarrow 25 \rightarrow 30$), nhận **Mảnh Cổ Ngữ** đánh thức Long Đế, xua mây mù **mở rộng phân khu Đảo Mây / Đảo Thánh Điện**, và nhận thưởng Long Ngọc một lần trong Biên Niên Sử.
+* **Lợi ích khi hoàn thành chương:** Nâng **trần cấp độ rồng** ($8 \rightarrow 16 \rightarrow 25 \rightarrow 30$), nhận **Mảnh Cổ Ngữ** đánh thức Long Đế, xua mây mù **mở rộng phân khu Đảo Mây / Đảo Thánh Điện**, và nhận thưởng Long Ngọc + Chìa Khóa Bí Cảnh một lần trong Biên Niên Sử.
 
 ### 1.3. Ba trụ cột bất biến
 1. **Game-First, Not Movie:** Phản hồi bấm dưới $0,1\text{ giây}$, đọc được tình huống trận đấu chỉ trong một cái liếc mắt. Không lạm dụng hiệu ứng mờ ảo điện ảnh.
@@ -35,7 +35,7 @@
 | Giai đoạn | Thời gian | Người chơi làm gì |
 | :--- | :--- | :--- |
 | **Chuẩn bị** | Trước trận | Xem hệ và chiêu của địch, chọn 5 rồng, đặt thứ tự ưu tiên chịu đòn |
-| **Mở trận** | $0 - 12\text{ giây}$ | Rồng tự đánh, người chơi nhặt **Linh Cầu** (+$15\%$ nộ) và dùng **Tiểu kỹ năng** |
+| **Mở trận** | $0 - 12\text{ giây}$ | Rồng tự đánh, người chơi nhặt **Linh Cầu** ($+15\%$ nộ) và dùng **Tiểu kỹ năng** |
 | **Giao tranh** | $12 - 90\text{ giây}$ | Đọc ý đồ địch, tung chuỗi 2–3 để phản ứng, hoặc giữ nộ chờ chuỗi dài |
 | **Kết trận** | $90 - 180\text{ giây}$ | Boss vào pha cuối, người chơi dồn chuỗi 4–5 đúng cửa sổ sơ hở |
 
@@ -46,7 +46,7 @@
    Được bắt đầu từ bất kỳ hệ nào.
 3. Mỗi hệ xuất hiện tối đa $1$ lần trong chuỗi. Đội có 2 rồng cùng hệ thì chọn 1.
 4. Giữ chuột để vào **Bullet-Time** (thời gian chậm còn $20\%$), tối đa $4\text{ giây}$ thực, hồi lại trong $6\text{ giây}$. Thả chuột để tung chiêu.
-5. **Luật Vẽ Sai Hệ (Edge-Case đã chốt):**
+5. **Luật Vẽ Sai Hệ:**
    * Nếu đã nối đúng $\ge 2$ mắt rồi quẹt trúng mắt sai hệ: **chuỗi các mắt đúng trước đó tự động tung chiêu ngay lập tức**; riêng con bị nối sai mất $50$ nộ và choáng $1,5\text{ giây}$.
    * Nếu mới nối $1$ mắt rồi quẹt sai (chưa đủ tối thiểu 2 mắt): chuỗi bị hủy, con bị nối sai mất $50$ nộ và choáng $1,5\text{ giây}$, con đầu tiên giữ nguyên nộ.
 6. Tung chiêu xong, mọi rồng tham gia chuỗi về $0$ nộ.
@@ -69,11 +69,11 @@
 
 > **Quy tắc UI bắt buộc:** Thanh gồng chiêu thường của địch hiển thị **màu vàng**; thanh gồng chiêu tối thượng của Boss hiển thị **màu đỏ rực**.
 
-### 2.5. Cơ chế Tàn Hồn (Edge-Case đã chốt)
+### 2.5. Cơ chế Tàn Hồn
 Khi một rồng gục, nó để lại **Tàn Hồn** trên sân trong $15\text{ giây}$: **không cần đầy nộ trước khi chết**, dùng làm **1 mắt xích cầu nối** để không bị gãy vòng Tương Sinh (không góp sát thương), và **dùng xong 1 lần là tan biến ngay**.
 
 ### 2.6. Ý đồ địch, 3 Boss MVP & Điều kiện thắng thua
-* **Ý đồ báo trước:** Đánh đơn ($2\text{s}$ $\rightarrow$ Tiểu kỹ năng Thổ), Đánh lan ($3\text{s}$ $\rightarrow$ Chuỗi Thổ), Lên giáp ($3\text{s}$ $\rightarrow$ Chuỗi Kim), Triệu hồi quái ($3\text{s}$ $\rightarrow$ Chuỗi Hỏa), Gồng tối thượng ($5\text{s}$ $\rightarrow$ Chuỗi Thủy).
+* **Ý đồ báo trước:** Đánh đơn ($2\text{s} \rightarrow$ Tiểu kỹ năng Thổ), Đánh lan ($3\text{s} \rightarrow$ Chuỗi Thổ), Lên giáp ($3\text{s} \rightarrow$ Chuỗi Kim), Triệu hồi quái ($3\text{s} \rightarrow$ Chuỗi Hỏa), Gồng tối thượng ($5\text{s} \rightarrow$ Chuỗi Thủy).
 * **3 Boss MVP:** **Thạch Giáp** (lên giáp + đánh lan $\rightarrow$ dạy chọn hệ kết chuỗi), **Lôi Ưng** (gọi chim non trước khi gồng tối thượng $\rightarrow$ dạy quản lý nộ), **Kính Yêu** (luân phiên phản chuỗi dài/ngắn báo bằng màu gương $\rightarrow$ dạy đổi nhịp liên tục).
 * **Thắng / Thua / Xếp sao:** Thắng khi hạ hết địch; thua khi cả 5 rồng gục hoặc quá $180\text{s}$. Xếp sao: $1\star$ thắng, $+1\star$ không rồng gục, $+1\star$ xong dưới $120\text{s}$.
 
@@ -86,8 +86,8 @@ Khi một rồng gục, nó để lại **Tàn Hồn** trên sân trong $15\text
 | Phẩm Cấp | Ngân Sách Chỉ Số | Bản Chất & Đặc Quyền | Giới Hạn | Khung Thẻ UI |
 | :--- | :--- | :--- | :--- | :--- |
 | **Nguyên Long** | $100\%$ | Nền tảng Ngũ Hành, nạp nộ nhanh, **duy nhất mang được Khắc Ấn** (20 biến thể) | Không giới hạn | Khung đá cổ / đồng mộc + ô Ấn |
-| **Dị Long** | $125\%$ | Rồng Sự Kiện & 18 loài mở rộng Giai đoạn 5; có **1 Nội tại độc quyền** | Tối đa $2$ con/đội | Khung bạc ánh ngọc + icon Nội tại |
-| **Long Đế** | $140\%$ | **Ngũ Đại Long Đế (Độc Bản 1/1)**; có **Thần Vực** (+$15\%$ tốc nộ hệ nó sinh ra) | Sở hữu $1$/loài, không lai | Khung vàng kim hoa văn mây phát sáng |
+| **Dị Long** | $125\%$ | Rồng Sự Kiện & 18 loài mở rộng giai đoạn sau; có **1 Nội tại độc quyền** | Tối đa $2$ con/đội | Khung bạc ánh ngọc + icon Nội tại |
+| **Long Đế** | $140\%$ | **Ngũ Đại Long Đế (Độc Bản 1/1)**; có **Thần Vực** ($+15\%$ tốc nộ hệ nó sinh ra) | Sở hữu $1$/loài, không lai | Khung vàng kim hoa văn mây phát sáng |
 
 ### 3.1. Danh sách 10 loài MVP & Dạng di chuyển
 Đội hình gồm **5 rồng bất kỳ**. **Ground:** $+30\%$ máu gốc và chắn đòn cận chiến. **Air:** Né đòn cận chiến nhưng chịu $+25\%$ sát thương diện rộng.
@@ -136,57 +136,48 @@ Chọn 2 **Nguyên Long Adult** khác hệ (1 **Mẫu** quyết định loài/h�
 
 ---
 
-## 5. Kinh Tế, Lv Long Chủ & Hoạt Động Hằng Ngày Cho Dân Cày Chay
+## 5. Kinh Tế, Phụ Bản Tài Nguyên, Boss Đợt & Hoạt Động Hằng Ngày
 
-### 5.1. Phân Tầng 5 Tài Nguyên + XP Long Chủ
+### 5.1. Phân Tầng Tài Nguyên + Chìa Khóa Bí Cảnh
 | Tài Nguyên | Phân Loại | Mức Độ Cày | Độ Hiếm | Nạp Được? | Nguồn Nhận Chính | Nơi Tiêu Chính | Lưu Trữ |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Tinh Hoa** | Core Grind | **Rất cao** | Phổ thông | Không | Đảo ($30\%$), thắng trận ($70\%$), Bí Cảnh, Tuần Tra, Daily | Lên cấp rồng, lai Khắc Ấn, nâng Trụ, mở đảo | Local + Backup Supabase |
-| **Linh Quả** | Nuôi dưỡng | **TB – Cao** | Phổ thông | Không | Trụ Mộc, Bí Cảnh, Tuần Tra, Daily, bạn tặng | Cho ăn, Hưng Phấn, tiến hóa Adult | Local + Backup Supabase |
-| **Mảnh Sự Kiện** | Tích lũy | **Trung bình** | **Hiếm** | **Có (giới hạn)** | Shop Sự Kiện, Tháp, Rương Daily 100đ, Điểm danh ngày 7 | Đổi **Dị Long** ($100$ mảnh = chắc chắn, không hết hạn) | **Supabase** |
-| **Long Ngọc** | **Tài nguyên NẠP** | **Rất thấp** | **Rất hiếm** | **Có (Giftcode)** | Giftcode Admin, mốc Lv chẵn, Điểm danh, Daily, Giải đố, Thành tựu | Mua Mảnh Sự Kiện (tối đa $65$/kỳ), Skin, Trang trí đảo | **Supabase** |
+| **Tinh Hoa** | Core Grind | **Rất cao** | Phổ thông | Không | Đảo ($30\%$), Phụ Bản, Boss Đợt, Tuần Tra, Daily | Lên cấp rồng, lai Khắc Ấn, nâng Trụ, mở đảo | Local + Backup Supabase |
+| **Linh Quả** | Nuôi dưỡng | **TB – Cao** | Phổ thông | Không | Trụ Mộc, Phụ Bản, Boss Đợt, Daily, bạn tặng | Cho ăn, Hưng Phấn, tiến hóa Adult | Local + Backup Supabase |
+| **Chìa Khóa Bí Cảnh** | Phí mở thêm lượt Phụ Bản | **Đều đặn** | Phổ thông | **Có (trần 2/ngày)** | Daily ($2$/ngày), Boss Đợt ($1-2$/ngày), Điểm danh ($4$/tuần), Shop Sự Kiện | Mở thêm lượt nhận thưởng / Càn Quét ở 4 Phụ Bản *(trần túi 20 chìa)* | Local + Backup Supabase |
+| **Mảnh Sự Kiện** | Tích lũy | **Trung bình** | **Hiếm** | **Có (giới hạn)** | Shop Sự Kiện, Boss Đợt, Tháp, Rương Daily 100đ, Điểm danh ngày 7 | Đổi **Dị Long** ($100$ mảnh = chắc chắn, không hết hạn) | **Supabase** |
+| **Long Ngọc** | **Tài nguyên NẠP** | **Rất thấp** | **Rất hiếm** | **Có (Giftcode)** | Giftcode Admin, mốc Lv, Điểm danh, Daily, Giải đố, First-Clear Phụ Bản, Boss Đợt | Mua Mảnh Sự Kiện (tối đa $65$/kỳ), Skin, Trang trí đảo, Chìa Bí Cảnh ($30$ Ngọc) | **Supabase** |
 | **Mảnh Cổ Ngữ** | Khóa tiến độ | **Không farm lặp** | **Cực hiếm** | **KHÔNG** | Hạ Boss & thử thách cốt truyện lần đầu | Đánh thức **5 Long Đế** | Local + Backup Supabase |
-| **XP Long Chủ** | Cấp tài khoản | Đều đặn | — | Không | Daily, vượt ải lần đầu, tiến hóa, lai tạo, nâng Trụ | Tự động tăng **Lv Long Chủ** | Local + Backup Supabase |
 
-### 5.2. Hệ Thống Cấp Độ Người Chơi (Lv Long Chủ: 1–30)
-* **Quà lên cấp:** Mỗi cấp thưởng Tinh Hoa + Linh Quả; mốc chẵn (**Lv 5, 10, 15, 20, 25, 30**) thưởng thêm $100 - 200$ Long Ngọc + Khung Avatar / Danh hiệu.
-* **Mở khóa tính năng:** Lv 3 (Đài Lai Tạo), Lv 6 (Thăm Đảo, Thách Đấu Bóng & Tuần Tra), Lv 10 (Tháp Khởi Nguyên, Bí Cảnh & Boss Tuần), Lv 15 (Đền Sự Kiện).
-* **Tiện ích QoL cho dân chill:** Trần tích Tinh Hoa trên đảo tăng $4\text{h}$ (Lv 1) $\rightarrow$ $6\text{h}$ (Lv 12) $\rightarrow$ $8\text{h}$ (Lv 22). Trần kho Linh Quả tăng $99 \rightarrow 150$ (Lv 10) $\rightarrow$ $200$ (Lv 20).
+### 5.2. Hệ Thống 4 Phụ Bản Tài Nguyên (6 Tầng/Phụ Bản = 24 Ải MVP)
+Tái sử dụng $100\%$ asset quái & đấu trường sẵn có (chỉ đổi ánh sáng sân đấu và luật chơi). 6 tầng độ khó mở dần theo Lv Long Chủ (`Lv 4, 8, 12, 16, 22, 28`), **Thưởng Vượt Lần Đầu (First-Clear):** Tinh Hoa + **$15$ Long Ngọc/tầng** (tổng $360$ Long Ngọc miễn phí ở MVP).
 
-### 5.3. Quà Tân Thủ 7 Ngày (Nhận 1 Lần Duy Nhất)
-* **Ngày 1:** 300 Tinh Hoa + 15 Linh Quả.
-* **Ngày 2:** **1 Trứng Nguyên Long Tự Chọn** *(mang sẵn 1 Khắc Ấn ngẫu nhiên)*.
-* **Ngày 3:** 150 Long Ngọc + 1 Đồ trang trí đảo tân thủ.
-* **Ngày 4:** 500 Tinh Hoa + 25 Linh Quả.
-* **Ngày 5:** **1 Trứng Nguyên Long Tự Chọn** *(mang sẵn Khắc Ấn tự chọn)*.
-* **Ngày 6:** 15 Mảnh Sự Kiện *(dẫn vào Đền Sự Kiện xem tiến độ 15/100)*.
-* **Ngày 7:** **Skin Tân Thủ độc quyền** (cho 1 Nguyên Long) + 300 Long Ngọc.
+| Tên Phụ Bản | Tài Nguyên Rơi Chính | Luật Chơi & Thử Thách Riêng | Hệ Kết Chuỗi Ưu Tiên |
+| :--- | :--- | :--- | :--- |
+| **1. Linh Tuyền Diệm Hỏa** | **Tinh Hoa** (lượng lớn) | **Dọn Sóng (3 đợt quái đông trong $90\text{s}$):** Quét sạch càng nhanh càng tốt để lấy $3\star$ | **Hỏa** (diện rộng) |
+| **2. Vườn Quả Bàn Thạch** | **Linh Quả** (lượng lớn) | **Phá Giáp Cổ Thụ:** Quái hộ vệ giáp dày, tự chạy trốn sau $75\text{s}$ nếu không kết liễu kịp | **Kim** (phá $100\%$ giáp) |
+| **3. Hẻm Núi Bão Tố** | **XP Long Chủ** + **Tinh Hoa** + *Tỷ lệ rơi Long Ngọc ($5-10$)* | **Trụ Vững $60\text{s}$:** Quái tinh anh liên tục gồng đánh lan mạnh; thắng khi sống sót hoặc hạ hết | **Thổ** + **Mộc** + **Thủy** |
+| **4. Mạch Ngũ Hành** *(Xoay vòng theo thứ)* | **Tinh Hoa** + **Linh Quả** + **Điểm Nâng Trụ đúng hệ** | **Thứ 2 $\rightarrow$ Thứ 6:** Mỗi ngày mở 1 hệ ($+25\%$ chỉ số hệ đó). **Thứ 7 & CN:** Mở tự do cả 5 hệ | Xoay đội hình theo ngày |
 
-### 5.4. Điểm Danh Hằng Ngày (Chu Kỳ 7 Ngày Lặp Lại)
-* **Ngày 1:** 150 Tinh Hoa | **Ngày 2:** 8 Linh Quả | **Ngày 3:** 250 Tinh Hoa | **Ngày 4:** 12 Linh Quả | **Ngày 5:** 40 Long Ngọc | **Ngày 6:** 400 Tinh Hoa + 10 Linh Quả | **Ngày 7:** **5 Mảnh Sự Kiện** + 60 Long Ngọc.
+* **Phí Phụ Bản (Không dùng Stamina):** Đánh thử thua **không mất lượt hay chìa**; chỉ trừ khi thắng nhận thưởng hoặc bấm **Càn Quét** (mở Càn Quét sau khi đạt $3\star$). Mỗi phụ bản có **$2$ lượt miễn phí/ngày** (tổng $8$ lượt/ngày, reset `00:00`). Muốn đi thêm tiêu **$1$ Chìa Khóa Bí Cảnh / lượt** (Shop Long Ngọc giới hạn mua tối đa $2$ chìa/ngày với giá $30$ Long Ngọc/chìa).
 
-### 5.5. Nhiệm Vụ Hằng Ngày (5 Nhiệm Vụ Nhẹ = 100 Điểm Năng Động)
-1. Thu hoạch Tinh Hoa trên Đảo Mây 1 lần (+20đ).
-2. Cho rồng ăn 3 Linh Quả (+20đ).
-3. Hoàn thành 2 trận bất kỳ (+20đ).
-4. Tung thành công 3 chuỗi Glyph Link (+20đ).
-5. Thăm đảo 1 người bạn và để lại 1 Linh Quả *(hoặc nâng cấp rồng/Trụ 1 lần)* (+20đ).
+### 5.3. Boss Đợt Hằng Ngày (Boss Biển Mây — 3 Khung Giờ/Ngày)
+* **3 Đợt rộng rãi:** **Trưa (`11:30–13:30`)**, **Chiều (`17:30–19:30`)**, **Tối (`20:30–22:30`)**.
+* **Luật đánh:** Mỗi người có **$3$ lượt miễn phí/ngày** (trải đều hoặc dồn vào đợt tiện nhất). Mỗi lượt tối đa **$90\text{s}$**, tính tổng sát thương gây ra lên Boss.
+* **Xoay vòng Boss:** MVP xoay vòng 3 Hóa Thân Hỗn Mang: *Thạch Giáp Hỗn Mang* (Trưa), *Lôi Ưng Bão Tố* (Chiều), *Kính Yêu Huyễn Ảnh* (Tối). Mở rộng thêm 2 Boss mới cho đủ 5 hệ Ngũ Hành.
+* **3 Tầng Phần Thưởng:**
+  1. *Mốc Sát Thương ($1 \rightarrow 5$, nhận ngay sau mỗi lượt):* Tinh Hoa, Linh Quả, XP Long Chủ.
+  2. *Rương Hạ Gục Đợt (chung nhóm bạn trên Supabase):* $10-15$ Long Ngọc + $1-2$ Mảnh Sự Kiện *(khi có sự kiện)* + $1-2$ Chìa Khóa Bí Cảnh + Tinh Hoa.
+  3. *Đua Top Sát Thương Đợt (Top 1–3):* Tinh Hoa + $10$ Long Ngọc + huy hiệu/vương miện tạm thời đến đợt kế tiếp.
 
-* **Rương 40đ:** 150 Tinh Hoa + 5 Linh Quả + 100 XP | **Rương 70đ:** 250 Tinh Hoa + 10 Linh Quả + 150 XP | **Rương 100đ:** **30 Long Ngọc** + 200 XP *(+2 Mảnh Sự Kiện trong kỳ sự kiện)*.
-
-### 5.6. Gói Hoạt Động 1 Ngày Vừa Đủ (15–25 Phút) & Cơ Chế Cày Chay Thỏa Mãn
-Để người chơi không bị "hết việc làm sau 5 phút" nhưng cũng không mệt mỏi vì cày quá nặng, mỗi ngày có thêm **4 hoạt động nhẹ** cực thân thiện với dân cày chay:
-
-1. **Bí Cảnh Tài Nguyên (2 lượt miễn phí/ngày — Có nút Càn Quét):**
-   * Xoay vòng theo thứ: **Thứ 2 / 4 / 6** mở *Suối Tinh Hoa*; **Thứ 3 / 5 / 7** mở *Vườn Linh Quả*; **Chủ Nhật** mở cả hai. Đạt $3\star$ một lần là mở nút **Càn Quét 1 chạm**, giúp dân bận rộn thu tài nguyên trong 10 giây.
-2. **Tuần Tra Biển Mây (AFK Dispatch — 2 chuyến/ngày, 4 giờ/chuyến):**
-   * Cử $3$ rồng đang nằm nghỉ trong **Long Quật** đi tuần tra (tạo giá trị thực cho những con rồng dư không thả lên đảo). Hoàn thành chuyến mang về **Tinh Hoa, Linh Quả**, và có tỷ lệ nhỏ nhặt được **10 Long Ngọc** hoặc **1 Mảnh Sự Kiện**.
-3. **Giải Đố Trận Pháp Hằng Ngày (1 màn/ngày — ~2 phút):**
-   * Một màn chơi chiến thuật ngắn với **đội hình cấp sẵn công bằng 100%** (không phụ thuộc lực chiến hay nạp tiền). Người chơi chỉ cần nhìn ý đồ Boss và vẽ đúng 2–3 chuỗi Glyph Link để thắng $\rightarrow$ thưởng ngay **20 Long Ngọc** + **100 Tinh Hoa**.
-4. **Biên Niên Sử & Thành Tựu Dài Hạn (Nguồn Long Ngọc cày chay):**
-   * Thưởng Long Ngọc một lần cho các cột mốc tự nhiên: sưu tầm đủ 20 biến thể Khắc Ấn, nối chuỗi 5 thành công $50$ lần, ngắt chiêu tối thượng $30$ lần, thăm đảo bạn bè $30$ ngày...
-
-> **Tổng kết nhịp 1 ngày (15–25 phút):** Điểm danh & thu đảo (2p) $\rightarrow$ Cử 2 chuyến Tuần Tra (1p) $\rightarrow$ Càn quét 2 lượt Bí Cảnh (1p) $\rightarrow$ Đánh 1 màn Giải Đố Trận Pháp (2p) $\rightarrow$ Đánh 2–3 trận Boss Sự Kiện / Tháp / Thách Đấu Bóng (10–15p) $\rightarrow$ Nhận sạch Rương Daily & Thăm đảo bạn bè (2p).
+### 5.4. Lv Long Chủ, Quà Tân Thủ, Điểm Danh & Hoạt Động Cày Chay Hằng Ngày
+* **Lv Long Chủ (1–30):** Mỗi cấp thưởng Tinh Hoa + Linh Quả; mốc chẵn (`5, 10, 15, 20, 25, 30`) thưởng thêm $100-200$ Long Ngọc + Khung Avatar. Mở khóa: Lv 3 (Đài Lai Tạo), Lv 4 (Phụ Bản), Lv 6 (Thăm Đảo, Thách Đấu Bóng & Tuần Tra), Lv 10 (Tháp Khởi Nguyên, Boss Đợt & Boss Tuần), Lv 15 (Đền Sự Kiện). Tăng trần tích Tinh Hoa trên đảo ($4\text{h} \rightarrow 6\text{h} \rightarrow 8\text{h}$) và kho Linh Quả ($99 \rightarrow 150 \rightarrow 200$).
+* **Quà Tân Thủ 7 Ngày (1 lần duy nhất):** Ngày 1 ($300$ Tinh Hoa + $15$ Linh Quả), Ngày 2 (Trứng Nguyên Long tự chọn mang sẵn Ấn ngẫu nhiên), Ngày 3 ($150$ Long Ngọc + Trang trí đảo), Ngày 4 ($500$ Tinh Hoa + $25$ Linh Quả), Ngày 5 (Trứng Nguyên Long tự chọn + Ấn tự chọn), Ngày 6 ($15$ Mảnh Sự Kiện), Ngày 7 (**Skin Tân Thủ độc quyền** + $300$ Long Ngọc).
+* **Điểm Danh 7 Ngày (Lặp lại hàng tuần):** Ngày 1 ($150$ Tinh Hoa), Ngày 2 ($8$ Linh Quả + **$2$ Chìa Bí Cảnh**), Ngày 3 ($250$ Tinh Hoa), Ngày 4 ($12$ Linh Quả), Ngày 5 ($40$ Long Ngọc + **$2$ Chìa Bí Cảnh**), Ngày 6 ($400$ Tinh Hoa + $10$ Linh Quả), Ngày 7 (**$5$ Mảnh Sự Kiện** + $60$ Long Ngọc).
+* **Nhiệm Vụ Hằng Ngày (5 nhiệm vụ nhẹ = 100đ):** Thu Tinh Hoa đảo, Cho ăn 3 Linh Quả, Hoàn thành 2 trận bất kỳ, Tung 3 chuỗi Glyph Link, Thăm đảo bạn bè *(hoặc nâng rồng/Trụ)*.
+  * *Rương 40đ:* $150$ Tinh Hoa + $5$ Linh Quả + **$1$ Chìa Bí Cảnh** + $100$ XP.
+  * *Rương 70đ:* $250$ Tinh Hoa + $10$ Linh Quả + **$1$ Chìa Bí Cảnh** + $150$ XP.
+  * *Rương 100đ:* **$30$ Long Ngọc** + $200$ XP *(+$2$ Mảnh Sự Kiện trong kỳ sự kiện)*.
+* **Hoạt động cày chay bổ trợ:** **Tuần Tra Biển Mây** (cử 3 rồng dư trong Long Quật đi AFK 4h, 2 chuyến/ngày kiếm Tinh Hoa, Linh Quả, tỷ lệ rơi Long Ngọc/Mảnh Sự Kiện) & **Giải Đố Trận Pháp Hằng Ngày** (1 màn công bằng 100% dùng đội cấp sẵn, thưởng $20$ Long Ngọc + $100$ Tinh Hoa).
 
 ---
 
@@ -206,65 +197,60 @@ Chọn 2 **Nguyên Long Adult** khác hệ (1 **Mẫu** quyết định loài/h�
 * **Khắc hệ:** $\times 1,25$ | **Bị khắc:** $\times 0,8$ | **Giảm sát thương bởi giáp:** $\frac{100}{100 + \text{Giáp}}$ | **Mỗi cấp:** $+4\%$ Máu & ATK (tối đa cấp $30$).
 * **Hệ số độ dài:** $2\text{ mắt} = 6,0$ | $3\text{ mắt} = 9,9$ | $4\text{ mắt} = 14,0$ | $5\text{ mắt} = 18,5$.
 * **Sáng Thế Thiên Địa:** Hệ số $30$ lên mọi địch, bỏ qua giáp và khắc hệ, $1$ lần/trận; **chặn trần sát thương tối đa bằng $40\%$ Max HP của Boss**.
-* **Thời lượng & Tỷ lệ thắng lần đầu mục tiêu:** Ải thường ($60-90\text{s}$, $85-90\%$), Thạch Giáp ($100-120\text{s}$, $60\%$, Lv 8), Lôi Ưng ($120-140\text{s}$, $45\%$, Lv 16), Kính Yêu ($130-160\text{s}$, $35\%$, Lv 25), Tháp tầng cao ($150-180\text{s}$, $<20\%$, Lv 30).
 
 ---
 
-## 7. Sự Kiện Tổng (14 Ngày), Meta Mùa, Lịch Lễ VN & Giftcode
+## 7. Sự Kiện Tổng (14 Ngày), Meta Mùa, Lịch 8 Lễ Hội VN & Giftcode
 
-### 7.1. Cấu trúc Sự Kiện Tổng (14 Ngày) & Cơ chế "Nhử" Dị Long
+### 7.1. Cấu trúc Sự Kiện Tổng & Cơ chế "Nhử" Dị Long
 * **Triết lý:** Nạp để sở hữu sớm hơn, không phải để mạnh hơn. Không VIP, không buff chỉ số, không gacha.
-* **3 Mảnh ghép Sự Kiện Tổng:**
-  1. *Nhiệm Vụ Sự Kiện (Hằng ngày + Cả kỳ):* Kiếm **Xu Sự Kiện** theo chủ đề lễ.
-  2. *Boss Sự Kiện:* Chính **Dị Long** chủ đề đứng làm Boss để người chơi trực tiếp chứng kiến sức mạnh của nó.
-  3. *Cửa Hàng Sự Kiện (Event Shop):* Dùng **Xu Sự Kiện** tự do đổi **Mảnh Sự Kiện** (cày đều đổi tối đa $\sim 35$ mảnh/kỳ), Tinh Hoa, Linh Quả, Skin và Đồ trang trí Đảo Mây theo mùa.
-* **KHÔNG cho chơi thử Dị Long — Dùng 4 lớp nhử:** (1) Công khai chỉ số, hệ, dạng di chuyển, Nội tại & 1 dòng gợi ý đội hình; (2) **Lộ diện dần** theo tiến độ mảnh (`0/100` bóng đen + truyền thuyết $\rightarrow$ `35/100` lộ mắt & màu $\rightarrow$ `70/100` lộ toàn thân); (3) Chạm trán làm Boss Sự Kiện; (4) Nhìn thấy trên đảo/đội hình bóng của bạn bè.
-* **Sở hữu lại Dị Long nếu bỏ lỡ sự kiện:** Mảnh Sự Kiện **không hết hạn, dùng chung mọi sự kiện**; mọi Dị Long cũ **ở lại Đền Sự Kiện vĩnh viễn** để đổi bất cứ lúc nào khi gom đủ $100$ mảnh (không giảm giá phá giá người nạp sớm). Ngoài ra, dịp lễ lớn (Tết, 2/9) mở mục **Tự Chọn Tâm Điểm** cho chọn 1 Dị Long cũ làm Boss phụ.
+* **3 Mảnh ghép:** (1) *Nhiệm Vụ Sự Kiện* kiếm **Xu Sự Kiện**; (2) *Boss Sự Kiện* do chính Dị Long chủ đề đóng vai; (3) *Cửa Hàng Sự Kiện* dùng Xu đổi **Mảnh Sự Kiện** (tối đa $\sim 35$ mảnh/kỳ), Tinh Hoa, Linh Quả, Chìa Bí Cảnh (tối đa $10$/kỳ), Skin & Đồ trang trí đảo.
+* **KHÔNG cho chơi thử Dị Long — Dùng 4 lớp nhử:** Công khai chỉ số/Nội tại/gợi ý đội hình; **Lộ diện dần** theo tiến độ mảnh (`0/100` bóng đen $\rightarrow$ `35/100` lộ mắt & màu $\rightarrow$ `70/100` lộ toàn thân); gặp ở Boss Sự Kiện; thấy trên đảo/bóng bạn bè.
+* **Bỏ lỡ sự kiện vẫn sở hữu lại được:** Mảnh Sự Kiện **không hết hạn, dùng chung mọi kỳ**; mọi Dị Long cũ **ở lại Đền Sự Kiện vĩnh viễn** đổi bằng $100$ mảnh. Dịp lễ lớn (Tết, 2/9) mở mục **Tự Chọn Tâm Điểm**.
 
-### 7.2. Cơ chế Meta Theo Sự Kiện (Không Pay-to-Win)
-Mỗi kỳ Sự Kiện Tổng kích hoạt **1 Thiên Thời Mùa (Seasonal Meta Law)** áp dụng trong **Boss Sự Kiện** và **Tháp Khởi Nguyên (Bảng Tự Do)**. Luật luôn **buff theo cơ chế hoặc hệ nguyên tố** (ví dụ: *"Thiêu Đốt +$40\%$ sát thương & hồi $10\%$ nộ"*), giúp Dị Long mới tỏa sáng rực rỡ nhất nhưng người cày chay vẫn hoàn toàn theo được Meta bằng **Nguyên Long + Khắc Ấn** hoặc **Long Đế** cùng hệ.
+### 7.2. Meta Theo Sự Kiện & Lịch 8 Lễ Hội Việt Nam (14 Ngày/Kỳ)
+Mỗi kỳ kích hoạt **1 Thiên Thời Mùa** áp dụng trong Boss Sự Kiện và Tháp Khởi Nguyên (Bảng Tự Do), **buff theo cơ chế/hệ** để cả người cày chay dùng Nguyên Long + Khắc Ấn vẫn theo được Meta:
 
-### 7.3. Lịch 8 Sự Kiện Tổng Theo Lịch Thật Việt Nam (14 Ngày/Kỳ)
 | Thời Điểm | Chủ Đề Sự Kiện | Dị Long Chủ Đề (Gợi Ý) | Meta Của Kỳ | Xu Sự Kiện & Quà Đảo Mây |
 | :--- | :--- | :--- | :--- | :--- |
-| **Tháng 1–2** *(Tết Nguyên Đán)* | **Long Khai Xuân** | **Xuân Viêm Long** *(Hỏa — Nổ pháo hoa lan)* | Bùng nổ sát thương diện rộng & chuỗi 4–5 | **Bao Lì Xì** • Cây Mai/Đào, Đèn Lồng Đỏ |
-| **Đầu Tháng 3** *(8/3)* | **Sắc Hoa Long Giới** | **Mẫu Đơn Linh Long** *(Mộc — Hồi máu + ATK)* | Hồi phục bền bỉ & chuyển máu thừa thành khiên | **Cánh Hoa** • Vườn Hoa Hồng, Cổng Hoa |
-| **Tháng 4** *(Giỗ Tổ & 30/4)* | **Hào Khí Non Sông** | **Lạc Sơn Thạch Long** *(Thổ — Giáp cổ & phản)* | Đỡ đòn tuyến trước & phá giáp Boss | **Trống Đồng** • Tượng Trống Đồng, Cờ Hội |
-| **Tháng 6** *(Hè / Đoan Ngọ)* | **Hải Triều Hạ Chí** | **Băng Hải Long** *(Thủy — Đóng băng giảm nộ)* | Ngắt chiêu liên tục & khống chế | **Trái Mùa Hè** • Hồ Sen, Thác Băng |
-| **Đầu Tháng 9** *(2/9)* | **Kim Tinh Khải Hoàn** | **Kim Tinh Thần Long** *(Kim — Xuyên giáp)* | Sát thương đơn mục tiêu & tốc độ đánh | **Sao Vàng** • Đài Pháo Hoa, Cổng Khải Hoàn |
-| **Tháng 9–10** *(Trung Thu)* | **Đêm Trăng Long Lân** | **Nguyệt Lân Long** *(Thủy/Kim — Buff chuỗi)* | Đổi nhịp chuỗi ngắn/dài linh hoạt | **Đèn Lồng** • Cây Đa, Đèn Kéo Quân |
-| **Cuối Tháng 10** *(Halloween)* | **Đêm Hội Tàn Hồn** | **U Linh Ma Long** *(Hỏa/Thổ — Cường hóa Tàn Hồn)* | Tận dụng **Tàn Hồn** (tồn tại lâu hơn & cộng sát thương) + Thiêu đốt | **Kẹo Bí Ngô** • Đèn Bí Ngô, Cây Khô Ma Quái |
-| **Cuối Tháng 12** *(Noel / Giáng Sinh)* | **Tuyết Vũ Long Giới** | **Tuyết Tinh Thánh Long** *(Thủy/Kim — Khiên băng)* | Đóng băng lan & cộng dồn Khiên bảo vệ cả đội | **Bông Tuyết** • Cây Thông Noel, Người Tuyết, Đèn Sao |
+| **Tháng 1–2** *(Tết Nguyên Đán)* | **Long Khai Xuân** | **Xuân Viêm Long** *(Hỏa)* | Sát thương lan & chuỗi 4–5 | **Bao Lì Xì** • Mai/Đào, Đèn Lồng |
+| **Đầu Tháng 3** *(8/3)* | **Sắc Hoa Long Giới** | **Mẫu Đơn Linh Long** *(Mộc)* | Hồi phục & chuyển máu thừa thành khiên | **Cánh Hoa** • Vườn Hoa Hồng |
+| **Tháng 4** *(Giỗ Tổ & 30/4)* | **Hào Khí Non Sông** | **Lạc Sơn Thạch Long** *(Thổ)* | Đỡ đòn tuyến trước & phá giáp | **Trống Đồng** • Tượng Trống Đồng |
+| **Tháng 6** *(Hè / Đoan Ngọ)* | **Hải Triều Hạ Chí** | **Băng Hải Long** *(Thủy)* | Ngắt chiêu liên tục & khống chế | **Trái Mùa Hè** • Hồ Sen, Thác Băng |
+| **Đầu Tháng 9** *(2/9)* | **Kim Tinh Khải Hoàn** | **Kim Tinh Thần Long** *(Kim)* | Đơn mục tiêu & tốc độ đánh | **Sao Vàng** • Đài Pháo Hoa |
+| **Tháng 9–10** *(Trung Thu)* | **Đêm Trăng Long Lân** | **Nguyệt Lân Long** *(Thủy/Kim)* | Đổi nhịp chuỗi ngắn/dài | **Đèn Lồng** • Cây Đa, Đèn Kéo Quân |
+| **Cuối Tháng 10** *(Halloween)* | **Đêm Hội Tàn Hồn** | **U Linh Ma Long** *(Hỏa/Thổ)* | Cường hóa **Tàn Hồn** + Thiêu đốt | **Kẹo Bí Ngô** • Đèn Bí Ngô, Cây Khô |
+| **Cuối Tháng 12** *(Noel / Giáng Sinh)* | **Tuyết Vũ Long Giới** | **Tuyết Tinh Thánh Long** *(Thủy/Kim)* | Đóng băng lan & cộng dồn Khiên | **Bông Tuyết** • Cây Thông, Người Tuyết |
 
-### 7.4. Bảng giá Long Ngọc & Giftcode (Supabase)
-* **Giá Long Ngọc:** 15 Mảnh Sự Kiện ($300$), 65 Mảnh Sự Kiện ($1.200$ — trần mua tối đa/sự kiện), Skin rồng ($2.000$), Trang trí đảo ($300 - 1.500$).
-* **Giftcode & Bảo mật:** Long Ngọc phát qua **Giftcode Admin** (không gắn cổng thanh toán để tuân thủ Nghị định 147/2024). Gồm **Global Code** (1 lần/tài khoản) và **Single-Use Code** (1 lần/1 người). Lưu `giftcodes`, `giftcode_redemptions` (`UNIQUE(user_id, code)`), Long Ngọc, Mảnh Sự Kiện và **bản sao lưu JSON của file Save** trên **Supabase** qua RPC transaction.
+### 7.3. Bảng giá Long Ngọc & Giftcode (Supabase)
+* **Giá Long Ngọc:** 15 Mảnh Sự Kiện ($300$), 65 Mảnh Sự Kiện ($1.200$ — trần/sự kiện), Chìa Bí Cảnh ($30$ — tối đa $2$/ngày), Skin rồng ($2.000$), Trang trí đảo ($300 - 1.500$).
+* **Giftcode & Bảo mật:** Long Ngọc phát qua **Giftcode Admin** (tuân thủ Nghị định 147/2024). Lưu `giftcodes`, `giftcode_redemptions` (`UNIQUE(user_id, code)`), Long Ngọc, Mảnh Sự Kiện và **bản sao lưu JSON của file Save** trên **Supabase** qua RPC transaction.
 
 ---
 
 ## 8. Chơi Cùng Bạn Bè (Async Social)
 
 * **Tháp Khởi Nguyên:** Đổi luật hàng tuần. 2 bảng xếp hạng: **Tự Do** (áp dụng Meta mùa) và **Chân Long** *(không dùng Dị Long)*.
-* **Thách Đấu Bóng:** Đấu 5v5 với đội hình bạn bè do AI điều khiển. AI biết tung chuỗi Glyph Link nhưng **bắt buộc cảnh báo trước $3\text{s}$**; kích hoạt **Sudden Death** từ giây $90$ để kết thúc gọn trong $60 - 120\text{s}$.
+* **Thách Đấu Bóng:** Đấu 5v5 với đội hình bạn bè do AI điều khiển (AI cảnh báo chuỗi trước $3\text{s}$; **Sudden Death** từ giây $90$ để gọn trong $60-120\text{s}$).
 * **Thăm Đảo:** Xem đảo, rồng, skin của bạn bè và để lại $1$ Linh Quả mỗi ngày.
-* **Boss Tuần:** Cả nhóm bạn góp sát thương vào 1 thanh máu chung; hạ được thì mọi người đều có quà.
+* **Boss Tuần:** Cả nhóm bạn góp sát thương vào 1 thanh máu chung; hạ được thì ai cũng có quà.
 
 ---
 
 ## 9. Art, Animation & Kỹ Thuật
 
 * **Art Bible (Crisp 2.5D Stylized Game Art):** Tách 3 lớp Figure–Ground (Background không viền dịu; Midground dịu hơn rồng $\sim 25\%$, vật thể bấm được có viền rõ; Foreground viền tối đậm + **Cel-Shading 2–3 mảng màu cứng**). PNG `1024x1024` sạch nền, góc 3/4 quay trái, **cấm vẽ chết VFX vào PNG**.
-* **Bài Test Animation:** Làm **Hỏa Long** (`ground`, 4 chân) đủ 6 động tác (`idle`, `walk`, `run`, `attack`, `hit`, `ko`) bằng *Single-Sprite + Mesh/Procedural*. Nếu chân trượt nhìn thấy được ở kích thước thật, chuyển sang **Cutout Rig (Spine / DragonBones)** cho nhóm `ground` trước khi sản xuất hàng loạt.
-* **Kỹ thuật:** React + TypeScript + Vite + PixiJS v8 + Zustand + Vercel + Supabase. Combat thuần logic (headless, fixed timestep, seeded RNG) để giả lập $10.000$ trận cân bằng; data-driven hoàn toàn trong `src/data/`; file save có `schemaVersion` + `migrate`; giữ ổn định **60 FPS** trên laptop GPU tích hợp.
+* **Bài Test Animation (Cổng kiểm duyệt trước khi vẽ hàng loạt):** Làm **Hỏa Long** (`ground`, 4 chân) đủ 6 động tác (`idle`, `walk`, `run`, `attack`, `hit`, `ko`) bằng *Single-Sprite + Mesh/Procedural*. Nếu chân trượt nhìn thấy được ở kích thước thật, chuyển sang **Cutout Rig (Spine / DragonBones)** cho nhóm `ground` ngay lập tức.
+* **Kỹ thuật:** React + TypeScript + Vite + PixiJS v8 + Zustand + Vercel + Supabase. Combat thuần logic (headless, fixed timestep, seeded RNG); data-driven hoàn toàn trong `src/data/`; file save có `schemaVersion` + `migrate`; giữ ổn định **60 FPS** trên laptop GPU tích hợp.
 
 ---
 
-## 10. Lộ Trình Phát Triển 5 Giai Đoạn
+## 10. Lộ Trình Phát Triển (Ưu Tiên Bộ Asset Đẹp Trước — Asset-First)
 
 | Giai đoạn | Nội dung cốt lõi | Điều kiện nghiệm thu (Pass Gate) |
 | :--- | :--- | :--- |
-| **1. Lõi Combat** | Glyph Link (mắt cuối quyết định hiệu ứng + Tàn Hồn), 3 quái, Boss Thạch Giáp bằng hình khối tạm (Greybox) | Người chơi thử tự muốn bấm đánh thêm trận nữa |
-| **2. Đảo & Rồng** | Nuôi, cho ăn, tiến hóa, lai Khắc Ấn, Long Quật, mở phân khu đảo, **Bài test Animation Hỏa Long** | Vòng Đảo $\rightarrow$ Trận $\rightarrow$ Đảo chạy trọn, animation không trượt chân |
-| **3. Hành Trình** | Đủ 10 loài MVP, 3 Boss, Thiên Vẫn Ký, Ngân Hà, Lv Long Chủ, Quà 7 ngày, Điểm danh, Daily, Bí Cảnh, Tuần Tra, Giải Đố | Chơi mượt từ phút 0 đến Long Đế thứ 5; nhịp 1 ngày 15–25 phút cuốn hút |
-| **4. Online Nhẹ** | Supabase (Save backup, Giftcode, Long Ngọc), Sự kiện tổng 14 ngày (Shop Xu + Dị Long silhouette + Meta mùa), Tháp, Thách đấu bóng | Chạy trọn 1 kỳ sự kiện 14 ngày cùng nhóm bạn |
-| **5. Mở Rộng** | 18 loài Dị Long/Cổ Long mới, Đảo Thánh Điện, Đảo Bốn Mùa, lịch 8 lễ hội VN, Boss mới, âm thanh hoàn thiện | Triển khai theo phản hồi thực tế sau Giai đoạn 4 |
+| **1. Golden Reference & Test Anim** | Vẽ 3 mẫu chuẩn Game 2.5D: **Đảo Mây Khởi Nguyên**, **Hỏa Long Adult**, **Bạch Đế**. Chạy **Bài test Animation 6 động tác** cho Hỏa Long trên PixiJS | Nhìn ra đúng chất game 2.5D sắc nét; Hỏa Long không trượt chân |
+| **2. Sản Xuất Bộ Asset MVP** | Hoàn thiện đủ 20 sprite rồng (10 loài Baby + Adult), 5 Trụ Nguyên Tố, 3 quái thường, 3 Boss, 1 Đấu Trường thường, 1 Trời Ngân Hà, 5 Icon Khắc Ấn | Toàn bộ bộ asset đồng nhất 100% nét viền, màu sắc và tỷ lệ |
+| **3. Lõi Combat & Phụ Bản** | Dựng Combat Glyph Link (mắt cuối quyết định hiệu ứng + Tàn Hồn), 3 Boss cốt truyện, 4 Phụ Bản Tài Nguyên (24 tầng + Càn Quét + Chìa Bí Cảnh) | Trận đấu phản hồi $<0,1\text{s}$, chơi thử tự muốn bấm đánh tiếp |
+| **4. Đảo Mây & Hành Trình** | Nuôi, cho ăn, tiến hóa, lai Khắc Ấn, Long Quật, mở 3 phân khu đảo, Thiên Vẫn Ký, Ngân Hà, Lv Long Chủ, Quà 7 ngày, Điểm danh, Daily, Tuần Tra, Giải Đố | Chơi mượt từ phút 0 đến Long Đế thứ 5; nhịp 1 ngày 15–25 phút cuốn hút |
+| **5. Online Nhẹ & Mở Rộng** | Supabase (Save backup, Giftcode, Long Ngọc), Boss Đợt 3 khung giờ, Sự kiện tổng 14 ngày (Shop Xu + Dị Long + Meta mùa), Tháp, Thách đấu bóng; sau đó mở rộng 18 Dị Long/Cổ Long, Đảo Thánh Điện, Đảo Bốn Mùa & 8 lễ hội VN | Chạy trọn 1 kỳ sự kiện 14 ngày cùng nhóm bạn |
