@@ -35,13 +35,37 @@ const TIER_SCALE: Record<Tier, number> = {
 
 interface Zone { el: Element; name: string; x: number; y: number; r: number; color: number }
 const ZONES: Zone[] = [
-  { el: 'kim', name: 'Kỳ Quan Kim Khí', x: -165, y: -115, r: 105, color: 0xc9d3dd },
-  { el: 'moc', name: 'Kỳ Quan Cổ Mộc', x: -240, y: 55, r: 105, color: 0x5fc25a },
-  { el: 'thuy', name: 'Kỳ Quan Huyền Thủy', x: 75, y: -85, r: 95, color: 0x3fa7e8 },
-  { el: 'hoa', name: 'Kỳ Quan Hỏa Diệm', x: 255, y: 30, r: 105, color: 0xf0642d },
-  { el: 'tho', name: 'Kỳ Quan Hoàng Thổ', x: -35, y: 112, r: 105, color: 0xd7a53f },
+  { el: 'kim', name: 'Kỳ Quan Kim Khí', x: -165, y: -112, r: 95, color: 0xc9d3dd },
+  { el: 'moc', name: 'Kỳ Quan Cổ Mộc', x: -215, y: 52, r: 95, color: 0x5fc25a },
+  { el: 'thuy', name: 'Kỳ Quan Huyền Thủy', x: 135, y: -124, r: 90, color: 0x3fa7e8 },
+  { el: 'hoa', name: 'Kỳ Quan Hỏa Diệm', x: 255, y: 34, r: 95, color: 0xf0642d },
+  { el: 'tho', name: 'Kỳ Quan Hoàng Thổ', x: 228, y: -52, r: 95, color: 0xd7a53f },
 ];
 const zoneOf = (el: Element) => ZONES.find((z) => z.el === el)!;
+
+/** Vùng cỏ xanh trung tâm cho rồng đi lại (tránh Bệ Rồng trái, bậc thang phải & mép vách đá) */
+const WALKABLE_POLY: [number, number][] = [
+  [-160, -96],
+  [160, -96],
+  [230, -18],
+  [190, 74],
+  [25, 88],
+  [-150, 80],
+  [-192, 14],
+];
+
+/** Vật cản quanh chân 5 Kỳ Quan, Đài Lai Tạo, Cổng Thế Giới & gốc cây để rồng né mượt */
+const OBSTACLES: { x: number; y: number; r: number }[] = [
+  { x: -172, y: -112, r: 54 }, // wonder_metal
+  { x: -242, y: 54, r: 58 },   // wonder_wood
+  { x: 135, y: -124, r: 52 },  // wonder_water
+  { x: 262, y: 34, r: 56 },    // wonder_fire
+  { x: 228, y: -52, r: 54 },   // wonder_earth
+  { x: -322, y: -62, r: 105 }, // breeding_altar + Bệ Rồng trái
+  { x: 16, y: -150, r: 72 },   // world_gate chính giữa rìa trên
+  { x: -85, y: -158, r: 38 },  // prop_tree_green
+  { x: 185, y: 122, r: 42 },   // prop_tree_green
+];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -52,14 +76,54 @@ function lerpColor(a: number, b: number, k: number) {
   const bl = lerp(a & 255, b & 255, k);
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 }
-function clampIsland(x: number, y: number, k = 0.88) {
-  const nx = x / (RX * k), ny = y / (RY * k);
-  const d = Math.hypot(nx, ny);
-  return d > 1 ? { x: x / d, y: y / d } : { x, y };
+
+function pointInPoly(x: number, y: number, poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    const intersect = (yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-6) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function clampToWalkable(x: number, y: number): { x: number; y: number } {
+  if (pointInPoly(x, y, WALKABLE_POLY)) return { x, y };
+  let bestX = 0, bestY = 0, bestD2 = Infinity;
+  for (let i = 0; i < WALKABLE_POLY.length; i++) {
+    const [ax, ay] = WALKABLE_POLY[i];
+    const [bx, by] = WALKABLE_POLY[(i + 1) % WALKABLE_POLY.length];
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy || 1;
+    const u = clamp(((x - ax) * dx + (y - ay) * dy) / lenSq, 0, 1);
+    const px = ax + u * dx, py = ay + u * dy;
+    const d2 = (x - px) * (x - px) + (y - py) * (y - py);
+    if (d2 < bestD2) { bestD2 = d2; bestX = px; bestY = py; }
+  }
+  return { x: bestX, y: bestY };
+}
+
+function avoidObstacles(x: number, y: number): { x: number; y: number } {
+  let rx = x, ry = y;
+  for (const o of OBSTACLES) {
+    const dx = rx - o.x, dy = ry - o.y;
+    const d = Math.hypot(dx, dy);
+    if (d < o.r) {
+      const nx = d > 0.01 ? dx / d : 0;
+      const ny = d > 0.01 ? dy / d : 1;
+      rx = o.x + nx * o.r;
+      ry = o.y + ny * o.r;
+    }
+  }
+  return clampToWalkable(rx, ry);
+}
+
+function clampIsland(x: number, y: number, _k = 0.88) {
+  return avoidObstacles(x, y);
 }
 function randomIn(z: Zone) {
-  const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * z.r * 0.68;
-  return clampIsland(z.x + Math.cos(a) * r, z.y + Math.sin(a) * r * 0.62);
+  const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * z.r * 0.65;
+  return clampIsland(z.x + Math.cos(a) * r, z.y + Math.sin(a) * r * 0.58);
 }
 
 // ------------------------------------------------------------------ Actor Rồng
@@ -558,7 +622,7 @@ export class IslandEngine {
   private mainIslandSprite: Sprite | null = null;
   private waterStreamSprite: Sprite | null = null;
   private waterFallSprite: Sprite | null = null;
-  private waterSplashSprite: Sprite | null = null;
+  private waterfallMist: { x: number; y: number; vx: number; vy: number; r: number; age: number; max: number; isDrop: boolean }[] = [];
   private waterFilter = new WaterFlowFilter();
   private portalFilter = new PortalVortexFilter();
   private portalPlane = new Graphics();
@@ -741,7 +805,7 @@ export class IslandEngine {
   setFollow(uid: string | null) { this.followUid = uid; }
   triggerFeed(uid: string) { this.actors.get(uid)?.triggerFeed(); }
   getState(uid: string) { return this.actors.get(uid)?.state ?? 'idle'; }
-  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 0.58, 1.9); }
+  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 0.48, 1.9); }
   resetCamera() { this.followUid = null; this.userZoom = 1; this.panX = 0; this.panY = 0; }
 
   // -------------------------------------------------------------- Asset Loading & 2.5D Layering
@@ -790,25 +854,25 @@ export class IslandEngine {
       this.mainIslandLayer.addChild(sp);
     }
 
-    // 4. Hai Đảo Mở Rộng + Cầu Đá Bay + Sương Mù Khóa + Bia Phong Ấn
+    // 4. Hai Đảo Mở Rộng + Cầu Đá Bay + Sương Mù Khóa + Bia Phong Ấn (hiện rõ một phần hai bên Đảo Chính)
     this.buildTerritoryVisual('sanctuary', tex.islandSanctuary, tex.bridgeFloating, tex.fogLock, tex.lockMarker, {
-      islandX: 575, islandY: -225, islandW: 410,
-      bridgeX: 350, bridgeY: -135, bridgeW: 225, flipBridge: false,
-      lockX: 430, lockY: -180,
+      islandX: 525, islandY: -205, islandW: 405,
+      bridgeX: 335, bridgeY: -125, bridgeW: 215, flipBridge: false,
+      lockX: 400, lockY: -165,
     });
     this.buildTerritoryVisual('meadow', tex.islandMeadow, tex.bridgeFloating, tex.fogLock, tex.lockMarker, {
-      islandX: -575, islandY: -220, islandW: 425,
-      bridgeX: -350, bridgeY: -130, bridgeW: 225, flipBridge: true,
-      lockX: -430, lockY: -176,
+      islandX: -525, islandY: -200, islandW: 415,
+      bridgeX: -335, bridgeY: -120, bridgeW: 215, flipBridge: true,
+      lockX: -400, lockY: -162,
     });
 
-    // 5. Lớp nước động (water_stream + water_waterfall + water_splash + WaterFlowFilter GPU)
+    // 5. Lớp nước động (water_stream khớp lòng suối khô trên cầu -> chảy qua gầm cầu -> water_waterfall; gỡ water_splash tĩnh)
     if (tex.waterStream) {
       const ws = new Sprite(tex.waterStream);
       ws.anchor.set(0.5, 0.5);
-      ws.scale.set(172 / Math.max(1, tex.waterStream.width));
-      ws.position.set(78, 42);
-      ws.rotation = 0.28;
+      ws.scale.set(162 / Math.max(1, tex.waterStream.width));
+      ws.position.set(96, -8);
+      ws.rotation = 0.42;
       ws.alpha = 0.92;
       ws.filters = [this.waterFilter];
       this.waterStreamSprite = ws;
@@ -817,22 +881,24 @@ export class IslandEngine {
     if (tex.waterWaterfall) {
       const wf = new Sprite(tex.waterWaterfall);
       wf.anchor.set(0.5, 0.08);
-      wf.scale.set(120 / Math.max(1, tex.waterWaterfall.width));
-      wf.position.set(-28, 128);
+      wf.scale.set(116 / Math.max(1, tex.waterWaterfall.width));
+      wf.position.set(-28, 122);
       wf.alpha = 0.94;
       wf.filters = [this.waterFilter];
       this.waterFallSprite = wf;
       this.waterLayer.addChild(wf);
     }
-    if (tex.waterSplash) {
-      const sp = new Sprite(tex.waterSplash);
-      sp.anchor.set(0.5, 0.5);
-      sp.scale.set(145 / Math.max(1, tex.waterSplash.width));
-      sp.position.set(-18, 295);
-      sp.alpha = 0.82;
-      this.waterSplashSprite = sp;
-      this.waterLayer.addChild(sp);
-    }
+    // Khởi tạo hệ thống Particle sương/bọt trắng mờ ở chân thác (thay thế water_splash tĩnh)
+    this.waterfallMist = Array.from({ length: 24 }, (_, i) => ({
+      x: -24 + rand(-28, 28),
+      y: 268 + rand(-10, 12),
+      vx: rand(-26, 26),
+      vy: rand(-24, -8),
+      r: i % 3 === 0 ? rand(2.5, 4.5) : rand(10, 22),
+      age: Math.random() * 1.6,
+      max: rand(1.1, 1.9),
+      isDrop: i % 3 === 0,
+    }));
 
     // 6. Lớp Y-Sort: 5 Kỳ Quan Nguyên Tố + Cổng Thế Giới + Đài Lai Tạo + Cây & Tiểu Cảnh
     const placeBuilding = (t: Texture | null, x: number, y: number, targetW: number, onTap?: () => void, label?: string) => {
@@ -863,31 +929,31 @@ export class IslandEngine {
       return c;
     };
 
-    // 5 Kỳ Quan Nguyên Tố
-    placeBuilding(tex.wonderMetal, -172, -112, 118);
-    placeBuilding(tex.wonderWood, -248, 56, 128);
-    placeBuilding(tex.wonderWater, 86, -95, 116);
-    placeBuilding(tex.wonderFire, 268, 34, 122);
-    placeBuilding(tex.wonderEarth, -46, 118, 124);
+    // 5 Kỳ Quan Nguyên Tố (cân đối: dời Thổ khỏi cầu đá sang bãi cỏ trên-phải, lùi Thủy lên sát rìa cỏ trên)
+    placeBuilding(tex.wonderMetal, -172, -112, 114);
+    placeBuilding(tex.wonderWood, -242, 54, 122);
+    placeBuilding(tex.wonderWater, 135, -124, 112);
+    placeBuilding(tex.wonderFire, 262, 34, 118);
+    placeBuilding(tex.wonderEarth, 228, -52, 116);
 
-    // Đài Lai Tạo (trên bệ nghi thức bên trái)
-    placeBuilding(tex.breedingAltar, -315, -62, 175, () => this.cb.onBreedingAltar(), 'Đài Lai Tạo');
+    // Đài Lai Tạo: thu nhỏ ~15% (148px) ngồi gọn trong lòng Bệ Rồng trái, không che 4 tượng rồng vàng
+    placeBuilding(tex.breedingAltar, -322, -62, 148, () => this.cb.onBreedingAltar(), 'Đài Lai Tạo');
 
-    // Cổng Thế Giới Rồng (trên bậc đá bên phải) + PortalVortexFilter lồng trong vòm rỗng
+    // Cổng Thế Giới Rồng: dời ra chính giữa rìa trên của đảo (khu tàn tích cổng đá cũ) tạo bố cục đối xứng
     if (tex.worldGate) {
       const gateC = new Container();
-      gateC.position.set(322, -102);
-      gateC.zIndex = -102;
+      gateC.position.set(16, -150);
+      gateC.zIndex = -150;
 
       this.portalPlane.clear();
-      this.portalPlane.ellipse(0, -68, 34, 48).fill({ color: 0xffffff, alpha: 1 });
+      this.portalPlane.ellipse(0, -64, 32, 46).fill({ color: 0xffffff, alpha: 1 });
       this.portalPlane.filters = [this.portalFilter];
       this.portalPlane.blendMode = 'add';
       this.portalPlane.alpha = 0.88;
 
       const gateSp = new Sprite(tex.worldGate);
       gateSp.anchor.set(0.5, 0.88);
-      gateSp.scale.set(175 / Math.max(1, tex.worldGate.width));
+      gateSp.scale.set(168 / Math.max(1, tex.worldGate.width));
 
       gateC.addChild(this.portalPlane, gateSp, this.portalGlowG);
       gateC.eventMode = 'static';
@@ -993,7 +1059,7 @@ export class IslandEngine {
   // -------------------------------------------------------------- Input (Drag dragon / Pan / Zoom / Water Click)
   private onWheel(e: WheelEvent) {
     e.preventDefault();
-    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 0.58, 1.9);
+    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 0.48, 1.9);
     if (this.followUid) this.followUid = null;
   }
 
@@ -1016,8 +1082,8 @@ export class IslandEngine {
         this.app.canvas.style.cursor = 'grabbing';
       }
       if (this.panning.moved) {
-        this.panX = clamp(this.panning.ox + dx, -520, 520);
-        this.panY = clamp(this.panning.oy + dy, -320, 320);
+        this.panX = clamp(this.panning.ox + dx, -660, 660);
+        this.panY = clamp(this.panning.oy + dy, -380, 380);
       }
       return;
     }
@@ -1101,8 +1167,8 @@ export class IslandEngine {
       if (c.s.x > w + 280) c.s.x = -280;
     }
 
-    // 3. Camera Pan / Zoom / Follow & Nhịp bồng bềnh ±3px của Đảo Mây
-    const baseS = Math.min(w / 1180, h / 780);
+    // 3. Camera Pan / Zoom / Follow & Nhịp bồng bềnh ±3px của Đảo Mây (thấy rõ mây mù & Bia Phong Ấn 2 bên)
+    const baseS = Math.min(w / 1320, h / 820);
     const followActor = this.followUid ? this.actors.get(this.followUid) : null;
     this.camZoom = lerp(this.camZoom, followActor ? 1.38 : this.userZoom, 1 - Math.exp(-dt * 5));
     const s = baseS * this.camZoom;
@@ -1112,7 +1178,7 @@ export class IslandEngine {
     this.camOffX = lerp(this.camOffX, targetOffX, 1 - Math.exp(-dt * 5));
     this.camOffY = lerp(this.camOffY, targetOffY, 1 - Math.exp(-dt * 5));
     this.world.x = w / 2 + this.camOffX - this.par.x * 12;
-    this.world.y = h * 0.52 + this.camOffY - this.par.y * 7;
+    this.world.y = h * 0.54 + this.camOffY - this.par.y * 7;
     this.island.y = Math.sin(this.t * 0.9) * 3; // bồng bềnh ±3px
 
     // 4. Cập nhật 2 Đảo Mở Rộng & hiệu ứng vỡ khóa / tan mây
@@ -1123,7 +1189,7 @@ export class IslandEngine {
       tv.unlockK = lerp(tv.unlockK, target, 1 - Math.exp(-dt * 2.2));
       const uk = tv.unlockK;
       const bob = Math.sin(this.t * 0.85 + idx * 1.9) * 3.5;
-      tv.island.y = (id === 'sanctuary' ? -225 : -220) + bob;
+      tv.island.y = (id === 'sanctuary' ? -205 : -200) + bob;
       tv.fog.y = tv.island.y - 10;
       tv.fog.alpha = Math.max(0, (1 - uk) * 0.92);
       tv.fog.visible = tv.fog.alpha > 0.02;
@@ -1141,17 +1207,11 @@ export class IslandEngine {
       }
     });
 
-    // 5. Lớp nước động & bọt thác + Portal Vortex
+    // 5. Lớp nước động & Particle sương/bọt trắng mờ ở chân thác + Portal Vortex
     this.waterFilter.time = this.t;
     this.waterFilter.astral = gk;
     this.waterFilter.setReflectTintHex(gk > 0.3 ? 0x9e82ff : this.nightK > 0.4 ? 0x9cc8ff : 0xffe8a6);
-    if (this.waterSplashSprite) {
-      const spPulse = 1 + Math.sin(this.t * 4.2) * 0.06;
-      const baseSc = 145 / Math.max(1, this.waterSplashSprite.texture.width);
-      this.waterSplashSprite.scale.set(baseSc * spPulse, baseSc * (2 - spPulse));
-      this.waterSplashSprite.alpha = 0.72 + Math.sin(this.t * 3.1) * 0.14;
-    }
-    this.drawWaterFoamAndLanterns();
+    this.drawWaterFoamAndLanterns(dt);
 
     this.portalHoverK = lerp(this.portalHoverK, this.portalHovered ? 1 : 0, 1 - Math.exp(-dt * 9));
     this.portalFilter.time = this.t;
@@ -1169,7 +1229,14 @@ export class IslandEngine {
     if (this.mainIslandSprite) this.mainIslandSprite.tint = envTint;
 
     const actorList = [...this.actors.values()];
-    for (const a of actorList) a.update(dt, this.weather);
+    for (const a of actorList) {
+      a.update(dt, this.weather);
+      if (!a.held) {
+        const safe = avoidObstacles(a.x, a.y);
+        a.x = lerp(a.x, safe.x, 1 - Math.exp(-dt * 10));
+        a.y = lerp(a.y, safe.y, 1 - Math.exp(-dt * 10));
+      }
+    }
     for (let i = 0; i < actorList.length; i++) {
       for (let j = i + 1; j < actorList.length; j++) {
         const A = actorList[i], B = actorList[j];
@@ -1195,16 +1262,38 @@ export class IslandEngine {
     this.updateFloatingLabels(dt);
   }
 
-  private drawWaterFoamAndLanterns() {
+  private drawWaterFoamAndLanterns(dt: number) {
     const g = this.streamFxG;
     g.clear();
     const t = this.t;
-    // Bọt nước mềm dọc thác đổ xuống vách đá
+    // Vệt bọt trắng mềm dọc thác đổ xuống vách đá
     for (let i = 0; i < 8; i++) {
       const ph = (t * 0.85 + i / 8) % 1;
       const x = -48 + (i % 4) * 14 + Math.sin(t * 2.2 + i) * 3;
-      const y = 135 + ph * 145;
+      const y = 132 + ph * 135;
       g.moveTo(x, y).lineTo(x + 2, y + 14).stroke({ width: 2.2, color: 0xf4fcff, alpha: Math.sin(ph * Math.PI) * 0.45, cap: 'round' });
+    }
+    // Particle sương/bọt trắng mờ bay tản ra và tan dần (alpha -> 0) ở chân thác
+    for (const m of this.waterfallMist) {
+      m.age += dt;
+      if (m.age >= m.max) {
+        m.age = 0;
+        m.x = -26 + rand(-26, 26);
+        m.y = 266 + rand(-8, 10);
+        m.vx = rand(-28, 28);
+        m.vy = m.isDrop ? rand(-34, -14) : rand(-22, -6);
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.isDrop) m.vy += 28 * dt;
+      const u = m.age / m.max;
+      const fade = Math.sin(Math.min(1, u / 0.22) * Math.PI * 0.5) * (1 - u);
+      if (m.isDrop) {
+        g.circle(m.x, m.y, m.r * (1 - u * 0.35)).fill({ color: 0xffffff, alpha: fade * 0.65 });
+      } else {
+        const rad = m.r * (0.75 + u * 0.95);
+        g.ellipse(m.x, m.y, rad * 1.35, rad * 0.78).fill({ color: 0xf2fbff, alpha: fade * 0.26 });
+      }
     }
     // Ánh sáng ấm từ lồng đèn & hào quang dịu 5 Kỳ Quan
     const ag = this.ambientGlowG;
