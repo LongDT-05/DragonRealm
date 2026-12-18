@@ -1,108 +1,152 @@
-import { useEffect, useState } from 'react';
-import { Lock, ScrollText, X, Check, Gift, FlaskConical } from 'lucide-react';
-import { DAILY_COOLDOWN, ownedLords, useGame } from '../store/gameStore';
-import { summonRequirement } from '../core/Sanctum';
-import { ALL_SPECIES, ELEMENTS, ELEMENT_INFO, LORD_IDS, TIER_INFO, type DragonSpecies } from '../data/dragons';
-import { ElementBadge } from './ElementBadge';
-import { DragonChip } from './DragonChip';
-import { TierBadge, tierFrame } from './Tier';
-
-const GROUPS: { tier: 'ancient' | 'epic' | 'legendary'; title: string }[] = [
-  { tier: 'ancient', title: 'Rồng Cổ Đại' },
-  { tier: 'epic', title: 'Rồng Sử Thi' },
-  { tier: 'legendary', title: '5 Long Thần Huyền Thoại (độc bản)' },
-];
+import { useState } from 'react';
+import { useGame, ownedLords } from '../store/gameStore';
+import { VARIANT_SHARD_COST, emperorRequirement, variantRevealStage } from '../core/Sanctum';
+import { ALL_SPECIES, LORD_IDS, SPECIES } from '../data/dragons';
+import { UI_ASSETS } from '../renderer/assetLoader';
+import { DragonCard, GameButton, GameModal } from './GameUI';
 
 export function EventSanctumModal() {
-  const { dragons, glyphs, resources, pveFloor, lastDaily } = useGame();
-  const setMode = useGame((s) => s.setMode);
+  const {
+    dragons, runes, essence, eventShards, pveFloor,
+    setMode, awakenEmperor, redeemVariant, devPack,
+  } = useGame();
+  const [tab, setTab] = useState<'emperor' | 'variant'>('emperor');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
 
-  const cleared = pveFloor - 1;
-  const left = Math.max(0, lastDaily + DAILY_COOLDOWN - now);
   const lords = ownedLords(dragons);
+  const variants = ALL_SPECIES.filter((s) => s.tier === 'variant');
+  const revealStage = variantRevealStage(eventShards);
 
-  const reasonFor = (sp: DragonSpecies): string | null => {
-    const req = summonRequirement(sp.id)!;
-    if (TIER_INFO[sp.tier].unique && dragons.some((d) => d.speciesId === sp.id)) return 'Đã sở hữu (độc bản)';
-    if (glyphs < req.glyphs) return `Thiếu Mảnh Cổ Ngữ (${glyphs}/${req.glyphs})`;
-    for (const e of ELEMENTS) if ((req.essence[e] ?? 0) > resources[e]) return `Thiếu Tinh Hoa ${ELEMENT_INFO[e].name}`;
-    if (cleared < req.trialFloors) return `Thử thách: vượt ${req.trialFloors} tầng Bão Tố (${cleared}/${req.trialFloors})`;
-    return null;
+  const doAwaken = (speciesId: string) => {
+    const res = awakenEmperor(speciesId);
+    setMsg(res.ok
+      ? { ok: true, text: `✦ Đã thức tỉnh ${res.dragon?.name}! Long Đế đã giáng lâm Đảo Mây!` }
+      : { ok: false, text: res.error ?? 'Chưa đủ điều kiện thức tỉnh.' });
   };
 
-  const summon = (id: string) => {
-    const r = useGame.getState().summon(id);
-    setMsg(r.ok ? { ok: true, text: `Phong ấn vỡ! ${r.dragon!.name} đã thức tỉnh trên Đảo Mây.` } : { ok: false, text: r.error ?? 'Thất bại' });
+  const doRedeem = (speciesId: string) => {
+    const res = redeemVariant(speciesId);
+    setMsg(res.ok
+      ? { ok: true, text: `✦ Đã triệu hồi Dị Long ${res.dragon?.name}!` }
+      : { ok: false, text: res.error ?? 'Chưa đủ 100 Mảnh Sự Kiện.' });
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4 pt-24">
-      <div className="notebook w-full max-w-5xl max-h-full overflow-auto p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl font-extrabold text-leather flex items-center gap-2"><ScrollText /> Đền Phong Ấn Sự Kiện</h2>
-          <button className="btn-ink !px-2" onClick={() => setMode('island')}><X size={18} /></button>
+    <GameModal
+      title="Thánh Điện Phong Ấn & Đền Sự Kiện"
+      subtitle="Thức tỉnh Ngũ Đại Long Đế (Độc Bản 1/1) bằng Mảnh Cổ Ngữ · Đổi Dị Long Sự Kiện bằng 100 Mảnh Sự Kiện"
+      onClose={() => setMode('island')}
+    >
+      {/* Thanh tài nguyên Thánh Điện */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 p-2.5 rounded-xl bg-[#163d36]/10 border border-[#c89b44]/50 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex items-center gap-1"><img src={UI_ASSETS.resRune} alt="" className="w-6 h-6" /> Mảnh Cổ Ngữ: <b>{runes}</b></span>
+          <span className="flex items-center gap-1"><img src={UI_ASSETS.resEventShard} alt="" className="w-6 h-6" /> Mảnh Sự Kiện: <b>{eventShards}/{VARIANT_SHARD_COST}</b></span>
+          <span className="flex items-center gap-1"><img src={UI_ASSETS.resEssence} alt="" className="w-6 h-6" /> Tinh Hoa: <b>{Math.floor(essence)}</b></span>
+          <span>Long Đế: <b className="text-amber-700">{lords.length}/5</b></span>
         </div>
-        <p className="text-sm text-ink-soft">
-          Dùng <b>Mảnh Cổ Ngữ</b>, Tinh Hoa và vượt thử thách Bão Tố để đánh thức rồng không thể lai tạo.
-          Long Thần Huyền Thoại chỉ có <b>1 bản duy nhất</b> — nút triệu hồi bị khóa nếu bạn đã sở hữu.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-3 mt-2 text-sm">
-          <span className="px-2 py-1 rounded-lg bg-white/60 border border-leather/30">📜 Mảnh Cổ Ngữ: <b>{glyphs}</b></span>
-          <span className="px-2 py-1 rounded-lg bg-white/60 border border-leather/30">Tầng Bão Tố đã vượt: <b>{cleared}</b></span>
-          <span className="px-2 py-1 rounded-lg bg-white/60 border border-leather/30">Long Thần: <b>{lords.length}/5</b></span>
-          <button className="btn-ink flex items-center gap-1 text-sm" disabled={left > 0}
-            onClick={() => { const r = useGame.getState().claimDaily(); setMsg(r.ok ? { ok: true, text: 'Nhận +10 Mảnh Cổ Ngữ từ sự kiện!' } : null); }}>
-            <Gift size={14} /> {left > 0 ? `Sự kiện giờ: ${Math.ceil(left / 60000)} phút` : 'Sự kiện giờ: nhận +10 mảnh'}
-          </button>
-          <button className="btn-ink flex items-center gap-1 text-xs ml-auto" title="Gói tài nguyên để thử nghiệm nhanh"
-            onClick={() => { useGame.getState().devPack(); setMsg({ ok: true, text: 'Đã nhận gói thử nghiệm (+120 mảnh, +300 Tinh Hoa mỗi hệ, mở tầng 8).' }); }}>
-            <FlaskConical size={13} /> Gói thử nghiệm
+        <div className="flex items-center gap-2">
+          <GameButton color={tab === 'emperor' ? 'gold' : 'blue'} shape="pill" className="text-xs !py-1.5" onClick={() => setTab('emperor')}>
+            5 Long Đế ({lords.length}/5)
+          </GameButton>
+          <GameButton color={tab === 'variant' ? 'gold' : 'jade'} shape="pill" className="text-xs !py-1.5" onClick={() => setTab('variant')}>
+            Dị Long Sự Kiện
+          </GameButton>
+          <button
+            type="button"
+            className="btn-ink text-[11px] !py-1"
+            title="Cấp nhanh tài nguyên để test thức tỉnh Long Đế & Dị Long"
+            onClick={() => { devPack(); setMsg({ ok: true, text: 'Đã nạp gói Test (+3500 Tinh Hoa, +200 Cổ Ngữ, +100 Mảnh SK, +600 Long Ngọc).' }); }}
+          >
+            Gói Test
           </button>
         </div>
-        {msg && <div className={`mt-2 text-sm font-bold ${msg.ok ? 'text-green-800' : 'text-red-700'}`}>{msg.text}</div>}
+      </div>
 
-        {GROUPS.map((g) => (
-          <div key={g.tier} className="mt-4">
-            <div className="font-display font-extrabold text-lg flex items-center gap-2"><TierBadge tier={g.tier} /> {g.title}</div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-1">
-              {ALL_SPECIES.filter((s) => s.tier === g.tier).sort((a, b) => (g.tier === 'legendary' ? LORD_IDS.indexOf(a.id) - LORD_IDS.indexOf(b.id) : 0)).map((sp) => {
-                const req = summonRequirement(sp.id)!;
-                const why = reasonFor(sp);
-                const owned = TIER_INFO[sp.tier].unique && dragons.some((d) => d.speciesId === sp.id);
-                const fr = tierFrame(sp.tier);
-                return (
-                  <div key={sp.id} className={`${fr.className} p-2`} style={fr.style}>
-                    <div className="flex items-center gap-2">
-                      <DragonChip sp={sp} />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-display font-extrabold text-sm leading-tight">{sp.name}</div>
-                        <div className="text-[11px] text-ink-soft truncate">{sp.title}</div>
-                        <div className="flex gap-1 mt-0.5">{sp.elements.map((e) => <ElementBadge key={e} el={e} size={10} />)}</div>
-                      </div>
-                    </div>
+      {msg && (
+        <div className={`mb-3 p-2.5 rounded-xl text-xs font-extrabold text-center ${msg.ok ? 'bg-emerald-100 text-emerald-900 border border-emerald-400' : 'bg-red-100 text-red-900 border border-red-300'}`}>
+          {msg.text}
+        </div>
+      )}
+
+      {tab === 'emperor' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {LORD_IDS.map((id) => {
+            const sp = SPECIES[id];
+            const req = emperorRequirement(id)!;
+            const owned = dragons.some((d) => d.speciesId === id);
+            const can = !owned && runes >= req.runes && essence >= req.essence && pveFloor >= req.reqPveFloor;
+            return (
+              <DragonCard
+                key={id}
+                species={sp}
+                footer={
+                  <div className="space-y-1.5 text-[11px] text-amber-100">
                     {sp.domain && (
-                      <div className="text-[11px] mt-1 text-amber-900 bg-amber-100/80 rounded-lg px-2 py-0.5">
+                      <div className="bg-amber-500/20 border border-amber-400/40 rounded px-2 py-1 text-amber-200">
                         <b>✦ {sp.domain.name}:</b> {sp.domain.desc}
                       </div>
                     )}
-                    <div className="text-[11px] mt-1.5 text-ink-soft leading-snug">
-                      Cần: 📜 {req.glyphs} · {ELEMENTS.filter((e) => req.essence[e]).map((e) => `${ELEMENT_INFO[e].name} ${req.essence[e]}`).join(', ')}
-                      {req.trialFloors > 0 && <> · Vượt {req.trialFloors} tầng</>}
+                    <div className="text-emerald-200/90 text-[10px]">
+                      Cần: {req.runes} Cổ Ngữ · {req.essence} Tinh Hoa · {req.milestoneLabel}
                     </div>
-                    <button className="btn-ink w-full mt-1.5 text-sm flex items-center justify-center gap-1" disabled={!!why} onClick={() => summon(sp.id)}>
-                      {owned ? <><Check size={14} /> Đã sở hữu</> : why ? <><Lock size={13} /> <span className="text-[11px] font-semibold">{why}</span></> : 'Đánh thức'}
-                    </button>
+                    <GameButton
+                      color={owned ? 'blue' : 'gold'}
+                      className="w-full text-xs !py-1.5"
+                      disabled={!can}
+                      onClick={() => doAwaken(id)}
+                    >
+                      {owned ? '✓ Đã Quy Phục (1/1)' : 'Thức Tỉnh Long Đế'}
+                    </GameButton>
                   </div>
-                );
-              })}
-            </div>
+                }
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <div>
+          <div className="mb-3 p-2.5 rounded-xl bg-[#163631]/90 text-amber-100 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <b>Cơ chế Lộ Diện Dị Long (GDD v5.3):</b> 0–34 Mảnh (Bóng đen) → 35–69 Mảnh (Lộ mắt & sắc màu) → 70–100 Mảnh (Lộ toàn thân).
+            </span>
+            <span className="font-extrabold text-amber-300">Tiến độ hiện tại: {eventShards}/100 Mảnh</span>
           </div>
-        ))}
-      </div>
-    </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {variants.map((sp) => {
+              const owned = dragons.some((d) => d.speciesId === sp.id);
+              const stage: 0 | 1 | 2 = owned ? 2 : revealStage;
+              return (
+                <DragonCard
+                  key={sp.id}
+                  species={sp}
+                  revealStage={stage}
+                  footer={
+                    <div className="space-y-1.5 text-[11px] text-amber-100">
+                      {sp.passive && (
+                        <div className="bg-teal-500/20 border border-teal-300/40 rounded px-2 py-1 text-teal-100">
+                          <b>✦ {sp.passive.name}:</b> {sp.passive.desc}
+                        </div>
+                      )}
+                      <div className="text-[10px] text-amber-200/90">
+                        {stage === 0 ? 'Bóng mờ bí ẩn (gom 35 mảnh để hé lộ)' : stage === 1 ? 'Đang hé lộ hình hài (gom 70 mảnh)' : 'Đã lộ diện toàn thân!'}
+                      </div>
+                      <GameButton
+                        color="jade"
+                        className="w-full text-xs !py-1.5"
+                        disabled={eventShards < VARIANT_SHARD_COST}
+                        onClick={() => doRedeem(sp.id)}
+                      >
+                        Đổi Dị Long ({eventShards}/{VARIANT_SHARD_COST} Mảnh)
+                      </GameButton>
+                    </div>
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </GameModal>
   );
 }

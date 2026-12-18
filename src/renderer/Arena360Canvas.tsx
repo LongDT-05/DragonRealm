@@ -74,19 +74,12 @@ class ArenaRenderer {
   }
 
   private async loadBgTextures() {
-    const [arenaTex, astralTex] = await Promise.all([
-      loadTextureSafe(ENV_ASSETS.stormArena),
-      loadTextureSafe(ENV_ASSETS.astralSky),
-    ]);
+    const arenaTex = await loadTextureSafe(ENV_ASSETS.skyDay);
     if (this.destroyed || !this.ready) return;
     if (arenaTex) {
       this.arenaSprite = new Sprite(arenaTex);
+      this.arenaSprite.tint = this.eng.variant === 'boss' || this.eng.variant === 'portal' ? 0x5c6888 : 0xdbeaff;
       this.bgLayer.addChild(this.arenaSprite);
-    }
-    if (astralTex) {
-      this.astralSprite = new Sprite(astralTex);
-      this.astralSprite.alpha = this.eng.variant === 'portal' ? 0.85 : 0;
-      this.bgLayer.addChild(this.astralSprite);
     }
     this.layoutBg();
   }
@@ -471,7 +464,7 @@ function useEng(eng: Arena360Engine | null) {
 }
 
 export function Arena360Canvas({ mode }: { mode: BattleMode }) {
-  const { dragons, stageStars, pvpPoints, pvpWins, pvpLosses, defenseSquad, sweepStage, setDefenseSquad } = useGame();
+  const { dragons, stageStars, pvpPoints, pvpWins, pvpLosses, defenseSquad, setDefenseSquad } = useGame();
   const allLords = ownsAllLords(dragons);
   const weeklyLaw = useMemo(() => currentWeeklyLaw(), []);
   const rank = rankForPoints(pvpPoints);
@@ -505,13 +498,13 @@ export function Arena360Canvas({ mode }: { mode: BattleMode }) {
     if (!engine && squad.length === 0 && dragons.length > 0) {
       const sorted = [...dragons].sort((a, b) => TIER_INFO[tierOf(b)].order - TIER_INFO[tierOf(a)].order || getStats(b).atk - getStats(a).atk);
       const lords = sorted.filter((d) => LORD_IDS.includes(d.speciesId));
-      let pick = lords.length === 5 && (mode === 'pve' || !weeklyLaw.maxLegendary) ? lords : sorted.slice(0, 5);
-      if (mode === 'pvp' && weeklyLaw.maxLegendary) {
-        let leg = 0;
+      let pick = lords.length === 5 && (mode === 'pve' || !weeklyLaw.maxEmperor) ? lords : sorted.slice(0, 5);
+      if (mode === 'pvp' && weeklyLaw.maxEmperor) {
+        let emp = 0;
         pick = sorted.filter((d) => {
-          if (SPECIES[d.speciesId].tier === 'legendary') {
-            if (leg >= weeklyLaw.maxLegendary!) return false;
-            leg++;
+          if (SPECIES[d.speciesId].tier === 'emperor') {
+            if (emp >= weeklyLaw.maxEmperor!) return false;
+            emp++;
           }
           return true;
         }).slice(0, 5);
@@ -528,8 +521,14 @@ export function Arena360Canvas({ mode }: { mode: BattleMode }) {
     const sorted = [...dragons].sort((a, b) => TIER_INFO[tierOf(b)].order - TIER_INFO[tierOf(a)].order);
 
     const doSweep = (id: number) => {
-      const res = sweepStage(id);
-      setSweepMsg(res.ok ? `✦ Càn Quét thành công! Nhận Tinh Hoa & +${res.food} Thức Ăn Linh Khí.` : (res.error ?? 'Không thể Càn Quét.'));
+      if ((stageStars[id] ?? 0) < 3) {
+        setSweepMsg('Cần đạt 3★ ải này để mở Càn Quét.');
+        return;
+      }
+      const st = PVE_STAGES.find((x) => x.id === id);
+      if (!st) return;
+      useGame.getState().addEssence(st.rewardEssence);
+      setSweepMsg(`✦ Càn Quét thành công! Nhận +${st.rewardEssence} Tinh Hoa.`);
     };
 
     return (
@@ -866,13 +865,12 @@ function Battle({ engine, onExit }: { engine: Arena360Engine; onExit: () => void
             )}
             <div className="text-xs text-ink-soft mt-1">Trận Pháp: <b>{engine.glyphCasts}</b> · Tử trận: <b>{engine.playerDeaths}</b></div>
             <div className="mt-2 text-sm font-bold">Phần thưởng:</div>
-            <div className="flex justify-center gap-2 flex-wrap mt-1 text-xs font-bold">
-              {ELEMENTS.map((e) => <span key={e} style={{ color: ELEMENT_INFO[e].css }}>{ELEMENT_INFO[e].name} +{reward.essence[e] ?? 0}</span>)}
-            </div>
-            <div className="mt-1 text-xs font-bold">
-              📜 +{reward.glyphs} Mảnh Cổ Ngữ · 🍎 +{reward.food} Thức Ăn
-              {reward.stones > 0 ? ` · 💎 +${reward.stones} Đá` : ''}
-              {reward.genesisCrystals > 0 ? ` · ✨ +${reward.genesisCrystals} Tinh Thể Sáng Thế` : ''}
+            <div className="mt-1 text-xs font-bold flex flex-wrap justify-center gap-2">
+              <span>💎 +{reward.essence} Tinh Hoa</span>
+              <span>🍑 +{reward.fruit} Linh Quả</span>
+              {reward.runes > 0 && <span>📜 +{reward.runes} Mảnh Cổ Ngữ</span>}
+              {reward.gems > 0 && <span>✨ +{reward.gems} Long Ngọc</span>}
+              {reward.lordXp > 0 && <span>⭐ +{reward.lordXp} XP</span>}
             </div>
             <div className="flex gap-2 mt-4">
               <button className="btn-ink flex-1" onClick={onExit}>Tiếp tục</button>

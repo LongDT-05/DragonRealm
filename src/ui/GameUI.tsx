@@ -1,0 +1,254 @@
+// Hệ thống linh kiện UI chuẩn Game 2.5D sử dụng trực tiếp bộ asset ngọc bích – vàng từ public/assets/ui/.
+import type { ReactNode } from 'react';
+import { ELEMENT_INFO, IMPRINT_INFO, SPECIES, TIER_INFO, type DragonInstance, type DragonSpecies } from '../data/dragons';
+import { UI_ASSETS } from '../renderer/assetLoader';
+import { ElementBadge } from './ElementBadge';
+
+export type ButtonColor = 'jade' | 'gold' | 'blue' | 'red';
+const RECT_BG: Record<ButtonColor, string> = {
+  jade: UI_ASSETS.btnRectJade,
+  gold: UI_ASSETS.btnRectGold,
+  blue: UI_ASSETS.btnRectBlue,
+  red: UI_ASSETS.btnRectRed,
+};
+const PILL_BG: Record<ButtonColor, string> = {
+  jade: UI_ASSETS.btnPillJade,
+  gold: UI_ASSETS.btnPillGold,
+  blue: UI_ASSETS.btnPillBlue,
+  red: UI_ASSETS.btnPillRed,
+};
+
+export function GameButton({
+  children,
+  color = 'jade',
+  shape = 'rect',
+  onClick,
+  disabled,
+  className = '',
+  title,
+}: {
+  children: ReactNode;
+  color?: ButtonColor;
+  shape?: 'rect' | 'pill';
+  onClick?: () => void;
+  disabled?: boolean;
+  className?: string;
+  title?: string;
+}) {
+  const bg = shape === 'pill' ? PILL_BG[color] : RECT_BG[color];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={`game-btn relative inline-flex items-center justify-center font-display font-extrabold text-white tracking-wide select-none px-4 py-2 ${className}`}
+      style={{
+        backgroundImage: `url(${bg})`,
+        backgroundSize: '100% 100%',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      <span className="game-text-shadow flex items-center justify-center gap-1.5 leading-none">{children}</span>
+    </button>
+  );
+}
+
+export function MedallionButton({
+  icon,
+  label,
+  size = 'lg',
+  active = false,
+  badge = false,
+  onClick,
+  title,
+}: {
+  icon: string;
+  label: string;
+  size?: 'md' | 'lg';
+  active?: boolean;
+  badge?: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  const dim = size === 'lg' ? 'w-16 h-16 sm:w-[70px] sm:h-[70px]' : 'w-12 h-12 sm:w-14 sm:h-14';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title ?? label}
+      className={`game-medallion group relative flex flex-col items-center justify-center cursor-pointer select-none ${active ? 'scale-105' : ''}`}
+    >
+      <div className={`relative ${dim} flex items-center justify-center`}>
+        <img
+          src={icon}
+          alt={label}
+          draggable={false}
+          className={`w-full h-full object-contain drop-shadow-[0_5px_8px_rgba(12,18,30,0.55)] transition-all ${active ? 'brightness-115 drop-shadow-[0_0_12px_rgba(255,215,90,0.95)]' : ''}`}
+        />
+        {badge && (
+          <span className="badge-pulse absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 border-2 border-amber-200 shadow-[0_0_8px_rgba(255,60,60,0.95)]" />
+        )}
+      </div>
+      <span className="game-text-shadow -mt-1.5 px-2 py-0.5 rounded-full bg-[#1a2433]/80 border border-amber-400/50 font-display text-[11px] font-extrabold text-amber-50 whitespace-nowrap leading-none">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+export function GameModal({
+  title,
+  subtitle,
+  onClose,
+  children,
+  maxWidth = 'max-w-5xl',
+}: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+  maxWidth?: string;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-3 sm:p-5 modal-overlay-in"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className={`modal-overshoot-in relative w-full ${maxWidth} max-h-[88vh] flex flex-col`}>
+        {/* Khung panel_modal làm viền + nền giấy cổ */}
+        <div
+          className="relative flex flex-col max-h-[88vh] rounded-2xl border-[3px] border-[#c89b44] shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_0_0_2px_rgba(32,96,74,0.85)] overflow-hidden"
+          style={{
+            background: 'linear-gradient(180deg, #faf0d4 0%, #f1dfb4 100%)',
+          }}
+        >
+          {/* Header ngọc bích & vàng kim */}
+          <div
+            className="relative flex items-center justify-between px-5 py-3 border-b-2 border-[#c89b44]"
+            style={{
+              background: 'linear-gradient(90deg, #16493e 0%, #236b58 50%, #16493e 100%)',
+            }}
+          >
+            <div>
+              <h2 className="game-text-shadow font-display text-xl sm:text-2xl font-extrabold text-amber-200 leading-tight">
+                {title}
+              </h2>
+              {subtitle && <p className="text-xs text-emerald-100/90 font-semibold mt-0.5">{subtitle}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              title="Đóng"
+              className="game-btn w-10 h-10 p-0 shrink-0 cursor-pointer"
+            >
+              <img src={UI_ASSETS.iconClose} alt="Đóng" className="w-full h-full object-contain drop-shadow" draggable={false} />
+            </button>
+          </div>
+
+          {/* Nội dung cuộn mượt */}
+          <div className="p-4 sm:p-5 overflow-y-auto flex-1">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Thẻ rồng dùng đúng 3 khung phẩm cấp: card_origin, card_variant, card_emperor */
+export function DragonCard({
+  species,
+  dragon,
+  selected,
+  revealStage = 2,
+  onClick,
+  footer,
+}: {
+  species: DragonSpecies;
+  dragon?: DragonInstance;
+  selected?: boolean;
+  /** 0 = bóng đen (<35 mảnh), 1 = lộ mắt & màu (35..69), 2 = lộ toàn thân */
+  revealStage?: 0 | 1 | 2;
+  onClick?: () => void;
+  footer?: ReactNode;
+}) {
+  const tier = TIER_INFO[species.tier];
+  const imgUrl = species.sprites
+    ? (dragon?.stage === 'baby' ? species.sprites.baby : species.sprites.adult)
+    : undefined;
+  const imgFilter = revealStage === 0
+    ? 'brightness(0) drop-shadow(0 0 8px rgba(90,210,255,0.85))'
+    : revealStage === 1
+      ? 'brightness(0.45) contrast(1.25) drop-shadow(0 0 6px rgba(255,210,90,0.65))'
+      : 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))';
+
+  return (
+    <div
+      onClick={onClick}
+      className={`relative flex flex-col items-center p-2.5 rounded-xl transition-transform duration-150 ${onClick ? 'cursor-pointer hover:scale-[1.03] active:scale-[0.97]' : ''} ${selected ? 'ring-3 ring-amber-400 shadow-[0_0_16px_rgba(255,208,74,0.75)]' : ''}`}
+      style={{
+        background: 'linear-gradient(180deg, rgba(22,42,56,0.92), rgba(14,26,38,0.96))',
+      }}
+    >
+      {/* Khung ảnh phẩm cấp */}
+      <div className="relative w-28 h-36 flex items-center justify-center">
+        <div
+          className="absolute inset-2 rounded-lg"
+          style={{
+            background: `radial-gradient(circle at 50% 45%, ${ELEMENT_INFO[species.elements[0]].css}55, rgba(10,18,28,0.92) 78%)`,
+          }}
+        />
+        {imgUrl ? (
+          <img
+            src={imgUrl}
+            alt={species.name}
+            draggable={false}
+            className="relative z-10 w-24 h-24 object-contain"
+            style={{ filter: imgFilter }}
+          />
+        ) : (
+          <div
+            className="relative z-10 w-16 h-16 rounded-full flex items-center justify-center font-display text-2xl font-extrabold text-white"
+            style={{
+              background: `radial-gradient(circle, ${ELEMENT_INFO[species.elements[0]].css}, #1a2433)`,
+              filter: imgFilter,
+            }}
+          >
+            🐉
+          </div>
+        )}
+        <img
+          src={tier.cardFrame}
+          alt={tier.name}
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-20 w-full h-full object-fill"
+        />
+        {dragon && (
+          <span className="game-text-shadow absolute top-1.5 left-2 z-30 px-1.5 py-0.5 rounded bg-black/65 text-[10px] font-extrabold text-amber-200">
+            Lv.{dragon.level}
+          </span>
+        )}
+        {dragon?.imprint && (
+          <span
+            className="game-text-shadow absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold text-white border border-white/50 whitespace-nowrap"
+            style={{ background: ELEMENT_INFO[dragon.imprint].css }}
+          >
+            {IMPRINT_INFO[dragon.imprint].name}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-1.5 text-center w-full">
+        <div className="game-text-shadow font-display text-xs font-extrabold text-amber-100 truncate">
+          {dragon ? dragon.name : species.name}
+        </div>
+        <div className="flex items-center justify-center gap-1 mt-0.5 flex-wrap">
+          {species.elements.map((e) => <ElementBadge key={e} el={e} />)}
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white" style={{ background: tier.color }}>
+            {tier.name}
+          </span>
+        </div>
+      </div>
+      {footer && <div className="w-full mt-1.5">{footer}</div>}
+    </div>
+  );
+}

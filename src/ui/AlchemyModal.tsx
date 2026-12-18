@@ -1,180 +1,142 @@
 import { useMemo, useState } from 'react';
-import { Sparkles, X, Hammer, Lock } from 'lucide-react';
-import { useGame, WEATHER_INFO, STONE_CRAFT_COST } from '../store/gameStore';
-import { canBreed, previewBreed, rollBreed } from '../core/Breeding';
-import { ELEMENTS, ELEMENT_INFO, SPECIES, TIER_INFO, TIERS, type DragonInstance } from '../data/dragons';
-import { ElementBadge } from './ElementBadge';
-import { DragonChip } from './DragonChip';
-import { TierBadge, tierFrame } from './Tier';
-
-const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
+import { Sparkles } from 'lucide-react';
+import { useGame } from '../store/gameStore';
+import { BREED_ESSENCE_COST, canBreed, previewImprintBreed } from '../core/Breeding';
+import { IMPRINT_INFO, SPECIES, type DragonInstance } from '../data/dragons';
+import { UI_ASSETS } from '../renderer/assetLoader';
+import { DragonCard, GameButton, GameModal } from './GameUI';
 
 export function AlchemyModal() {
-  const { dragons, weather, stones, resources } = useGame();
-  const setMode = useGame((s) => s.setMode);
-  const [a, setA] = useState<string | null>(null);
-  const [b, setB] = useState<string | null>(null);
+  const { dragons, essence, setMode, breedImprint } = useGame();
+  const [templateUid, setTemplateUid] = useState<string | null>(null);
+  const [imprintUid, setImprintUid] = useState<string | null>(null);
   const [result, setResult] = useState<DragonInstance | null>(null);
   const [msg, setMsg] = useState('');
 
-  const da = dragons.find((d) => d.uid === a);
-  const db = dragons.find((d) => d.uid === b);
-  const preview = useMemo(() => (da && db ? previewBreed(da, db, weather) : null), [da, db, weather]);
-  const canCraft = ELEMENTS.every((e) => resources[e] >= STONE_CRAFT_COST);
-  const sorted = useMemo(
-    () => [...dragons].sort((x, y) => Number(canBreed(y)) - Number(canBreed(x)) || TIER_INFO[SPECIES[y.speciesId].tier].order - TIER_INFO[SPECIES[x.speciesId].tier].order),
-    [dragons],
-  );
+  const breedables = useMemo(() => dragons.filter(canBreed), [dragons]);
+  const da = dragons.find((d) => d.uid === templateUid) ?? null;
+  const db = dragons.find((d) => d.uid === imprintUid) ?? null;
+  const preview = useMemo(() => (da && db ? previewImprintBreed(da, db) : null), [da, db]);
 
   const pick = (d: DragonInstance) => {
-    if (!canBreed(d)) return;
-    setResult(null); setMsg('');
-    if (a === d.uid) return setA(null);
-    if (b === d.uid) return setB(null);
-    if (!a) return setA(d.uid);
-    if (!b) return setB(d.uid);
-    setB(d.uid);
+    setResult(null);
+    setMsg('');
+    if (templateUid === d.uid) { setTemplateUid(null); return; }
+    if (imprintUid === d.uid) { setImprintUid(null); return; }
+    if (!templateUid) { setTemplateUid(d.uid); return; }
+    if (!imprintUid) { setImprintUid(d.uid); return; }
+    setImprintUid(d.uid);
   };
 
-  const breed = () => {
-    const st = useGame.getState();
+  const doBreed = () => {
     if (!da || !db) return;
-    if (!st.consumeStone()) return setMsg('Hết Đá Khắc Ấn!');
-    const child = rollBreed(da, db, st.weather);
-    st.addDragon(child);
-    setResult(child);
-    setMsg('');
+    const res = breedImprint(da.uid, db.uid);
+    if (!res.ok) { setMsg(res.error ?? 'Không thể lai tạo.'); return; }
+    setResult(res.dragon ?? null);
+    setMsg(`✦ Lai tạo Khắc Ấn thành công! Nhận ${res.dragon?.name} (100% chắc chắn, không mất bố mẹ).`);
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 p-4 pt-24">
-      <div className="notebook w-full max-w-5xl max-h-full overflow-auto p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl font-extrabold text-leather flex items-center gap-2"><Sparkles /> Đài Khắc Ấn Lai Tạo</h2>
-          <button className="btn-ink !px-2" onClick={() => setMode('island')}><X size={18} /></button>
+    <GameModal
+      title="Đài Lai Tạo Khắc Ấn"
+      subtitle="GDD v5.3 — Không Gacha · Chọn 1 Nguyên Long Mẫu + 1 Nguyên Long Ấn khác hệ → tạo 20 biến thể chiến thuật"
+      onClose={() => setMode('island')}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 px-3 py-2 rounded-xl bg-[#1a3a35]/10 border border-[#8a5a2e]/30 text-xs font-bold">
+        <div className="flex items-center gap-2">
+          <img src={UI_ASSETS.resEssence} alt="" className="w-6 h-6 object-contain" />
+          <span>Tinh Hoa hiện có: <b className="text-sky-800">{Math.floor(essence)}</b> · Phí Khắc Ấn: <b>{BREED_ESSENCE_COST}</b> Tinh Hoa</span>
         </div>
-        <div className="text-sm mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          <span>Thời tiết: <b>{WEATHER_INFO[weather].name}</b> — <i className="text-ink-soft">{WEATHER_INFO[weather].desc}</i></span>
-          <span>Đá Khắc Ấn: <b>{stones}</b></span>
-          <span>Rồng sở hữu: <b>{dragons.length}</b> (không giới hạn)</span>
-        </div>
+        <span className="text-emerald-900">Bố mẹ không bị mất · Kết quả 100% xác định</span>
+      </div>
 
-        <div className="mt-2 rounded-xl border-2 border-amber-600/50 bg-amber-50/80 p-2 text-xs flex items-start gap-2">
-          <Lock size={16} className="shrink-0 mt-0.5 text-amber-700" />
-          <div>
-            Đài chỉ lai tạo ra rồng bậc <b>Cơ Bản → Tinh Anh → Quý Hiếm</b>. Rồng <TierBadge tier="ancient" small /> <TierBadge tier="epic" small />{' '}
-            <TierBadge tier="legendary" small /> <b>không thể lai tạo</b> — chỉ nhận qua <b>Đền Phong Ấn Sự Kiện</b> hoặc Thám hiểm
-            (Huyền Thoại là độc bản).
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Danh sách Nguyên Long Adult */}
+        <div className="lg:col-span-7">
+          <div className="font-display font-extrabold text-sm text-leather mb-2">
+            Chọn 2 Nguyên Long Adult khác hệ ({breedables.length} khả dụng)
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
+            {breedables.map((d) => {
+              const role = d.uid === templateUid ? 'MẪU (Loài/Hệ)' : d.uid === imprintUid ? 'ẤN (Khắc Ấn)' : null;
+              return (
+                <DragonCard
+                  key={d.uid}
+                  species={SPECIES[d.speciesId]}
+                  dragon={d}
+                  selected={Boolean(role)}
+                  onClick={() => pick(d)}
+                  footer={
+                    role ? (
+                      <div className="text-center text-[10px] font-extrabold py-0.5 rounded bg-amber-400 text-amber-950">
+                        {role}
+                      </div>
+                    ) : undefined
+                  }
+                />
+              );
+            })}
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-4 mt-3">
-          <div>
-            <div className="font-display font-bold">Chọn 2 rồng bố mẹ</div>
-            <div className="grid grid-cols-2 gap-2 mt-1 max-h-72 overflow-auto pr-1">
-              {sorted.map((d) => {
-                const sp = SPECIES[d.speciesId];
-                const ok = canBreed(d);
-                const sel = a === d.uid || b === d.uid;
-                const fr = tierFrame(sp.tier);
-                return (
-                  <button key={d.uid} onClick={() => pick(d)} disabled={!ok}
-                    className={`${fr.className} text-left p-2 flex gap-2 items-center transition ${ok ? 'hover:brightness-105' : 'opacity-45 grayscale cursor-not-allowed'}`}
-                    style={{ ...fr.style, outline: sel ? '3px solid #e8a016' : undefined, outlineOffset: 1 }}>
-                    <DragonChip sp={sp} />
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-sm leading-tight truncate">{d.name}</div>
-                      <div className="flex gap-1 flex-wrap mt-0.5">{sp.elements.map((e) => <ElementBadge key={e} el={e} size={10} />)}<TierBadge tier={sp.tier} small /></div>
-                      <div className="text-[11px] mt-0.5 text-ink-soft">{ok ? `Cấp ${d.level}` : 'Không thể lai tạo'}</div>
-                    </div>
-                  </button>
-                );
-              })}
+        {/* Khung xem trước & Khắc Ấn */}
+        <div className="lg:col-span-5 flex flex-col gap-3">
+          <div className="p-3.5 rounded-xl bg-white/75 border-2 border-[#c89b44]">
+            <div className="font-display font-extrabold text-base text-leather mb-2 flex items-center gap-1.5">
+              <Sparkles size={16} className="text-amber-600" /> Trận Đồ Khắc Ấn
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2 rounded-lg bg-amber-50 border border-amber-300">
+                <div className="text-[10px] uppercase font-bold text-ink-soft">1. Rồng Mẫu</div>
+                <div className="font-display font-extrabold text-sm mt-0.5">{da ? da.name : 'Chưa chọn'}</div>
+              </div>
+              <div className="p-2 rounded-lg bg-sky-50 border border-sky-300">
+                <div className="text-[10px] uppercase font-bold text-ink-soft">2. Rồng Truyền Ấn</div>
+                <div className="font-display font-extrabold text-sm mt-0.5">{db ? db.name : 'Chưa chọn'}</div>
+              </div>
             </div>
 
-            <div className="mt-3 rounded-xl bg-white/50 p-2 text-sm">
-              <div className="font-display font-bold flex items-center gap-1"><Hammer size={15} /> Luyện Đá Khắc Ấn</div>
-              <div className="text-xs text-ink-soft">Tốn {STONE_CRAFT_COST} Tinh Hoa mỗi hệ.</div>
-              <div className="flex gap-2 mt-1 flex-wrap text-xs">
-                {ELEMENTS.map((e) => <span key={e} style={{ color: ELEMENT_INFO[e].css }} className="font-bold">{ELEMENT_INFO[e].name} {Math.floor(resources[e])}</span>)}
-              </div>
-              <button className="btn-ink mt-2 text-sm" disabled={!canCraft} onClick={() => { if (useGame.getState().craftStone()) setMsg('Đã luyện 1 Đá Khắc Ấn!'); }}>Luyện 1 Đá</button>
-            </div>
-          </div>
-
-          <div>
-            <div className="font-display font-bold">Công thức gen & dự đoán</div>
-            {!preview || !da || !db ? (
-              <div className="text-sm text-ink-soft mt-2 p-4 border-2 border-dashed border-leather/40 rounded-xl">
-                Chọn hai rồng (bậc Cơ Bản – Quý Hiếm) để xem tỷ lệ theo Ngũ Hành & thời tiết.
-              </div>
-            ) : (
-              <div className="mt-1 space-y-2">
-                <div className="rounded-xl bg-white/60 p-2.5 text-sm border border-leather/25">
-                  <div className="flex items-center flex-wrap gap-1 text-xs font-bold">
-                    <span className="px-2 py-0.5 rounded-lg bg-amber-100 border border-leather/30">{da.name}</span><span>+</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-amber-100 border border-leather/30">{db.name}</span><span>+</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 border border-purple-300">Đá Khắc Ấn</span><span>×</span>
-                    <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 border border-sky-300">{WEATHER_INFO[weather].name}</span>
-                  </div>
-                  <div className="text-xs mt-1.5">Quan hệ: <b className={preview.relation === 'sinh' ? 'text-green-700' : preview.relation === 'khac' ? 'text-red-700' : ''}>{preview.relationText}</b></div>
-                  {preview.notes.map((n, i) => <div key={i} className="text-xs text-ink-soft">• {n}</div>)}
-                </div>
-
-                <div className="rounded-xl bg-white/55 p-2">
-                  <div className="text-xs font-bold mb-1">Hệ rồng con</div>
-                  <div className="flex h-4 rounded-full overflow-hidden border border-black/20">
-                    {preview.elementChances.map((e) => <div key={e.el} title={ELEMENT_INFO[e.el].name} style={{ width: `${e.chance * 100}%`, background: ELEMENT_INFO[e.el].css }} />)}
-                  </div>
-                  <div className="flex gap-2 flex-wrap text-[11px] mt-1">
-                    {preview.elementChances.map((e) => <span key={e.el} style={{ color: ELEMENT_INFO[e.el].css }} className="font-bold">{ELEMENT_INFO[e.el].name} {pct(e.chance)}</span>)}
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-white/55 p-2">
-                  <div className="text-xs font-bold mb-1">Bậc rồng con</div>
-                  <div className="grid grid-cols-3 gap-1 text-center text-xs">
-                    {preview.tierChances.map((t) => (
-                      <div key={t.tier} className="rounded-lg py-1 text-white font-bold" style={{ background: TIER_INFO[t.tier].color }}>
-                        {TIER_INFO[t.tier].name}<div className="text-sm">{pct(t.chance)}</div>
+            {preview && (
+              <div className={`mt-3 p-2.5 rounded-lg text-xs font-bold ${preview.valid ? 'bg-emerald-50 border border-emerald-400 text-emerald-950' : 'bg-red-50 border border-red-300 text-red-800'}`}>
+                {preview.valid ? (
+                  <>
+                    <div>{preview.summary}</div>
+                    {preview.resultImprint && (
+                      <div className="mt-1 text-[11px] font-semibold text-emerald-800">
+                        Hiệu ứng: {IMPRINT_INFO[preview.resultImprint].desc}
                       </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-white/55 p-2 max-h-40 overflow-auto">
-                  <div className="text-xs font-bold mb-1">Biến thể có thể ra</div>
-                  {preview.outcomes.slice(0, 8).map((o) => {
-                    const sp = SPECIES[o.speciesId];
-                    return (
-                      <div key={o.speciesId} className="flex items-center gap-2 text-xs mb-1">
-                        <DragonChip sp={sp} small />
-                        <span className="w-32 truncate font-bold">{sp.name}</span>
-                        <div className="flex-1 h-2.5 bg-black/10 rounded-full overflow-hidden"><div className="h-full rounded-full" style={{ width: `${o.chance * 100 * 2.2}%`, maxWidth: '100%', background: TIER_INFO[sp.tier].color }} /></div>
-                        <span className="w-10 text-right font-bold">{pct(o.chance)}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                    )}
+                  </>
+                ) : (
+                  <div>{preview.reason}</div>
+                )}
               </div>
             )}
 
-            <button className="btn-ink w-full mt-3 !py-2 text-lg" disabled={!da || !db || stones <= 0} onClick={breed}>✦ Khắc Ấn Lai Tạo (−1 Đá) ✦</button>
-            {msg && <div className="text-sm font-bold text-green-800 mt-1">{msg}</div>}
-            {result && (
-              <div className={`${tierFrame(SPECIES[result.speciesId].tier).className} mt-2 p-2 flex items-center gap-2`} style={tierFrame(SPECIES[result.speciesId].tier).style}>
-                <DragonChip sp={SPECIES[result.speciesId]} />
-                <div>
-                  <div className="font-display font-extrabold">Chào đời: {result.name}!</div>
-                  <TierBadge tier={SPECIES[result.speciesId].tier} />
-                </div>
-              </div>
-            )}
+            <GameButton
+              color="gold"
+              className="w-full mt-3 py-2.5 text-base"
+              disabled={!preview?.valid || essence < BREED_ESSENCE_COST}
+              onClick={doBreed}
+            >
+              Khắc Ấn Lai Tạo ({BREED_ESSENCE_COST} Tinh Hoa)
+            </GameButton>
+
+            {msg && <div className="mt-2.5 text-xs font-bold text-center text-emerald-900 bg-amber-100/80 rounded-lg p-2">{msg}</div>}
           </div>
+
+          {result && (
+            <div className="p-3 rounded-xl bg-[#163631]/95 border-2 border-amber-400 flex items-center gap-3">
+              <DragonCard species={SPECIES[result.speciesId]} dragon={result} />
+              <div className="text-amber-100 text-xs space-y-1">
+                <div className="font-display text-base font-extrabold text-amber-300">✦ Rồng Non Ra Đời!</div>
+                <div>{result.name} đã nở trên Đảo Mây (hoặc cất trong Long Quật nếu đảo đầy).</div>
+                <div className="text-emerald-200">Cho ăn 3 Linh Quả để tiến hóa lên Adult!</div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </GameModal>
   );
 }
-
-export { TIERS };

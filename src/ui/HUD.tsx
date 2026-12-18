@@ -1,56 +1,50 @@
 import { useEffect, useRef, useState } from 'react';
+import { Download, RotateCcw, Upload, Sun, Sparkles, CloudLightning, ZoomIn, ZoomOut, Maximize2, Home, BookOpen } from 'lucide-react';
 import {
-  Sun, CloudLightning, Home, FlaskConical, Compass, Swords, Download, Upload, RotateCcw, Diamond,
-  ScrollText, BookOpen, Scroll, Apple, Sparkles, Trophy, Zap, Star, Settings, ZoomIn, ZoomOut, Maximize2,
-} from 'lucide-react';
-import {
-  COSMIC_WEATHER_INFO, WEATHER_INFO, ownsAllLords, useGame,
-  type CosmicWeather, type Mode, type Weather,
+  WEATHER_INFO, lordXpForNext, ownsAllLords, useGame,
+  type Mode, type Weather,
 } from '../store/gameStore';
-import { ELEMENTS, ELEMENT_INFO } from '../data/dragons';
-import { rankForPoints } from '../data/progression';
-import { ELEMENT_ICON } from './ElementBadge';
-
-const WEATHER_ICON: Record<Weather, typeof Sun> = { sunny: Sun, moon: Sparkles, storm: CloudLightning };
-const COSMIC_ICON: Record<CosmicWeather, typeof Sparkles> = { nebula: Sparkles, meteor: Star, solar_storm: Zap };
-
-const DOCK_ACTIONS: { mode: Mode; label: string; title: string; icon: typeof FlaskConical; accent: string }[] = [
-  { mode: 'alchemy', label: 'Lai Tạo', title: 'Đài Lai Tạo', icon: FlaskConical, accent: '#2b9377' },
-  { mode: 'sanctum', label: 'Phong Ấn', title: 'Sự Kiện Phong Ấn', icon: ScrollText, accent: '#9b4fd1' },
-  { mode: 'pve', label: 'PvE', title: 'Đấu Trường PvE', icon: Compass, accent: '#d96b27' },
-  { mode: 'pvp', label: 'PvP', title: 'Đấu Trường PvP', icon: Swords, accent: '#c93838' },
-  { mode: 'chronicle', label: 'Sử Ký', title: 'Biên Niên Sử Ngũ Long', icon: BookOpen, accent: '#b8760a' },
-];
+import { DAILY_CHESTS, DAILY_QUESTS, MAX_DUNGEON_KEYS, NEWBIE_7DAYS } from '../data/progression';
+import { UI_ASSETS } from '../renderer/assetLoader';
+import { MedallionButton } from './GameUI';
 
 export type CameraEventAction = 'in' | 'out' | 'reset';
 export function emitCameraAction(action: CameraEventAction) {
   window.dispatchEvent(new CustomEvent<CameraEventAction>('dragonrealm:camera', { detail: action }));
 }
 
+const WEATHER_ICON: Record<Weather, typeof Sun> = { sunny: Sun, moon: Sparkles, storm: CloudLightning };
+
 export function HUD() {
   const {
-    dragons, resources, stones, glyphs, food, genesisCrystals, pvpPoints,
-    weather, cosmicWeather, mode, setMode, cycleWeather, cycleCosmicWeather,
+    playerName, lordLevel, lordXp, essence, fruit, gems, dungeonKeys,
+    dragons, weather, mode, setMode, cycleWeather,
+    weeklyCheckedToday, newbieClaimedDays, dailyProgress, dailyChestsClaimed,
+    unlockedTerritories, eventCoins,
   } = useGame();
-  const rank = rankForPoints(pvpPoints);
+
+  const onIsland = mode !== 'pve' && mode !== 'pvp';
   const isAstral = ownsAllLords(dragons);
-  const onIsland = mode === 'island' || mode === 'alchemy' || mode === 'sanctum' || mode === 'chronicle';
+  const xpNeed = lordXpForNext(lordLevel);
+  const xpPct = Math.min(100, Math.round((lordXp / Math.max(1, xpNeed)) * 100));
+
   const fileRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2800); };
 
-  const WIcon = isAstral ? COSMIC_ICON[cosmicWeather] : WEATHER_ICON[weather];
-  const weatherLabel = isAstral ? COSMIC_WEATHER_INFO[cosmicWeather].name : WEATHER_INFO[weather].name;
-  const weatherDesc = isAstral ? COSMIC_WEATHER_INFO[cosmicWeather].desc : WEATHER_INFO[weather].desc;
-  const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3000); };
+  // Chấm đỏ thông báo khi có quà chưa nhận
+  const dailyPts = DAILY_QUESTS.reduce((sum, q) => sum + ((dailyProgress[q.id] ?? 0) >= q.target ? q.points : 0), 0);
+  const hasDailyChest = DAILY_CHESTS.some((c) => dailyPts >= c.points && !dailyChestsClaimed.includes(c.points));
+  const hasDailyBadge = !weeklyCheckedToday || newbieClaimedDays.length < NEWBIE_7DAYS.length || hasDailyChest;
+  const hasEventBadge = eventCoins >= 20;
+  const hasExpandBadge = !unlockedTerritories.sanctuary || !unlockedTerritories.meadow;
 
   useEffect(() => {
     if (!settingsOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setSettingsOpen(false);
-      }
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) setSettingsOpen(false);
     };
     window.addEventListener('mousedown', onOutside);
     return () => window.removeEventListener('mousedown', onOutside);
@@ -60,7 +54,7 @@ export function HUD() {
     const blob = new Blob([useGame.getState().exportSave()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `long-gioi-save-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `long-gioi-save-v53-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     setSettingsOpen(false);
@@ -75,103 +69,101 @@ export function HUD() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const onDockClick = (target: Mode) => {
-    if (mode === target && (target === 'alchemy' || target === 'sanctum' || target === 'chronicle')) {
-      setMode('island');
-      return;
-    }
-    setMode(target);
-  };
+  const toggleMode = (target: Mode) => setMode(mode === target ? 'island' : target);
+  const WIcon = WEATHER_ICON[weather];
+
+  const resItems = [
+    { icon: UI_ASSETS.resEssence, value: Math.floor(essence).toLocaleString(), tip: 'Tinh Hoa — Nhận từ Đảo Mây, Phụ Bản Linh Tuyền & Chiến Đấu', onPlus: () => setMode('dungeon') },
+    { icon: UI_ASSETS.resFruit, value: fruit.toLocaleString(), tip: 'Linh Quả — Cho rồng ăn & tiến hóa Baby → Adult (Vườn Quả Bàn Thạch)', onPlus: () => setMode('dungeon') },
+    { icon: UI_ASSETS.resGem, value: gems.toLocaleString(), tip: 'Long Ngọc — Nhận từ Giftcode, Daily, First-Clear Phụ Bản & Mốc Lv', onPlus: () => setMode('mail') },
+    { icon: UI_ASSETS.resKey, value: `${dungeonKeys}/${MAX_DUNGEON_KEYS}`, tip: 'Chìa Khóa Bí Cảnh — Mở thêm lượt Phụ Bản / Càn Quét (tối đa 20)', onPlus: () => setMode('dungeon') },
+  ];
 
   return (
-    <div className="absolute inset-0 z-40 pointer-events-none p-3">
-      {/* 1. Góc trên bên trái: Player & Resource Pill Bar */}
-      <div className="absolute top-3 left-3 pointer-events-auto flex flex-col gap-1.5 max-w-[min(92vw,520px)]">
-        <div className="hud-pill flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">
-          <button
-            className="font-display font-extrabold text-[15px] leading-none text-leather whitespace-nowrap flex items-center gap-1 hover:brightness-110 cursor-pointer pr-1"
-            onClick={() => setMode('island')}
-            title="Quay về Đảo Mây"
-          >
-            <span>🐉 Long Giới</span>
-          </button>
-
-          <div
-            className="flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-[11px] font-extrabold shadow-xs"
-            style={{ background: rank.color }}
-            title={`Hạng PvP: ${rank.name} (${pvpPoints} điểm)`}
-          >
-            <Trophy size={11} /> {rank.en}
+    <div className="fixed inset-0 z-40 pointer-events-none p-2 sm:p-3">
+      {/* 1. GÓC TRÊN-TRÁI: Khung Avatar Rồng Vàng, Huy hiệu Lv Long Chủ, Tên & Thanh XP */}
+      <div className="absolute top-2.5 left-2.5 pointer-events-auto select-none">
+        <button
+          type="button"
+          onClick={() => setMode('island')}
+          title="Hồ sơ Long Chủ — Bấm để về Đảo Mây"
+          className="relative w-[228px] sm:w-[258px] h-[106px] sm:h-[118px] cursor-pointer text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
+        >
+          {/* Ảnh rồng vàng đại diện trong khung tròn */}
+          <div className="absolute left-[14%] top-[24%] w-[24%] h-[50%] rounded-full overflow-hidden flex items-center justify-center bg-[#102d2a]">
+            <img src="/assets/dragons/adult/metal_sovereign.png" alt="Avatar" className="w-full h-full object-contain scale-110" draggable={false} />
           </div>
-
-          <div className="h-3.5 w-[1px] bg-leather/30 mx-0.5 hidden sm:block" />
-
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/75 border border-leather/35" title="Đá Khắc Ấn">
-            <Diamond size={12} color="#9b4fd1" strokeWidth={2.6} />
-            <span className="text-xs font-extrabold tabular-nums">{stones}</span>
+          {/* Thanh XP tiến độ */}
+          <div className="absolute left-[38%] bottom-[22%] w-[46%] h-[9px] rounded-full bg-black/50 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg, #32d670, #a8ff6a)' }}
+            />
           </div>
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/75 border border-leather/35" title="Mảnh Cổ Ngữ">
-            <Scroll size={12} color="#b8760a" strokeWidth={2.6} />
-            <span className="text-xs font-extrabold tabular-nums">{glyphs}</span>
+          {/* Khung hud_avatar_frame.png phủ trên */}
+          <img src={UI_ASSETS.hudAvatarFrame} alt="Avatar Frame" className="relative z-10 w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]" draggable={false} />
+          {/* Tên Long Chủ */}
+          <div className="game-text-shadow absolute left-[41%] top-[33%] z-20 font-display text-sm sm:text-base font-extrabold text-amber-100 leading-none truncate max-w-[46%]">
+            {playerName}
           </div>
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/75 border border-leather/35" title="Thức Ăn Linh Khí">
-            <Apple size={12} color="#d9483b" strokeWidth={2.6} />
-            <span className="text-xs font-extrabold tabular-nums">{food}</span>
+          <div className="game-text-shadow absolute left-[41%] top-[53%] z-20 text-[10px] font-bold text-emerald-200 leading-none">
+            XP {lordXp}/{xpNeed}
           </div>
-          {genesisCrystals > 0 && (
-            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-100/90 border border-indigo-400/60" title="Tinh Thể Sáng Thế">
-              <Sparkles size={12} color="#6b4fd1" strokeWidth={2.6} />
-              <span className="text-xs font-extrabold tabular-nums text-indigo-800">{genesisCrystals}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Thanh 5 Tinh Hoa Ngũ Hành nhỏ gọn */}
-        <div className="hud-pill w-fit flex items-center gap-1 px-2 py-1">
-          {ELEMENTS.map((e) => {
-            const Icon = ELEMENT_ICON[e];
-            return (
-              <div
-                key={e}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/70 border border-leather/30"
-                title={`Tinh Hoa ${ELEMENT_INFO[e].name}`}
-              >
-                <Icon size={12} color={ELEMENT_INFO[e].css} strokeWidth={2.6} />
-                <span className="text-[11px] font-extrabold tabular-nums" style={{ color: ELEMENT_INFO[e].css }}>
-                  {Math.floor(resources[e])}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+          {/* Huy hiệu Lv Long Chủ trong ô thoi dưới avatar */}
+          <div className="game-text-shadow absolute left-[20%] bottom-[10%] z-20 w-7 text-center font-display text-xs font-extrabold text-amber-200 leading-none">
+            {lordLevel}
+          </div>
+        </button>
       </div>
 
-      {/* 2. Góc trên bên phải: Environment & System Controls */}
-      <div className="absolute top-3 right-3 pointer-events-auto flex flex-col items-end gap-1.5">
-        <div className="flex items-center gap-1.5">
-          <button
-            className="hud-pill flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-extrabold cursor-pointer transition-transform hover:scale-[1.03] active:scale-95"
-            onClick={isAstral ? cycleCosmicWeather : cycleWeather}
-            title={weatherDesc}
-            style={isAstral ? { background: 'linear-gradient(135deg,rgba(56,34,120,0.92),rgba(30,16,74,0.92))', color: '#fff0b8', borderColor: '#b48cff' } : undefined}
+      {/* 2. TRÊN-GIỮA: Thanh Tài Nguyên (Tinh Hoa, Linh Quả, Long Ngọc, Chìa Khóa Bí Cảnh) */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-auto hidden md:flex items-center gap-2">
+        {resItems.map((item, idx) => (
+          <div
+            key={idx}
+            title={item.tip}
+            className="relative flex items-center h-10 min-w-[128px] pl-10 pr-8"
+            style={{
+              backgroundImage: `url(${UI_ASSETS.hudResBar})`,
+              backgroundSize: '100% 100%',
+              backgroundRepeat: 'no-repeat',
+            }}
           >
-            <WIcon size={15} /> <span>{weatherLabel}</span>
-          </button>
-
-          {/* Nút Cài Đặt (Popover Xuất / Nhập / Reset Save) */}
-          <div ref={settingsRef} className="relative">
+            <img
+              src={item.icon}
+              alt=""
+              draggable={false}
+              className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-10 h-10 object-contain drop-shadow-[0_3px_5px_rgba(0,0,0,0.5)]"
+            />
+            <span className="game-text-shadow font-display text-sm font-extrabold text-amber-50 tabular-nums mx-auto">
+              {item.value}
+            </span>
             <button
-              className="hud-pill p-1.5 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
-              title="Cài đặt & Quản lý Save"
-              onClick={() => setSettingsOpen((o) => !o)}
-              aria-expanded={settingsOpen}
+              type="button"
+              onClick={item.onPlus}
+              title={`Xem nguồn kiếm — ${item.tip}`}
+              className="game-btn absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6"
             >
-              <Settings size={17} className={`text-leather transition-transform duration-200 ${settingsOpen ? 'rotate-90' : ''}`} />
+              <img src={UI_ASSETS.iconPlus} alt="+" className="w-full h-full object-contain" draggable={false} />
             </button>
+          </div>
+        ))}
+      </div>
 
+      {/* 3. GÓC TRÊN-PHẢI: Cụm nút tròn (Nhiệm Vụ, Sự Kiện, Thư/Giftcode, Cài Đặt) + Thời Tiết / Camera */}
+      <div className="absolute top-2.5 right-2.5 pointer-events-auto flex flex-col items-end gap-2">
+        <div className="flex items-start gap-1.5 sm:gap-2">
+          <MedallionButton icon={UI_ASSETS.btnDaily} label="Nhiệm Vụ" size="md" active={mode === 'daily'} badge={hasDailyBadge} onClick={() => toggleMode('daily')} />
+          <MedallionButton icon={UI_ASSETS.btnEvent} label="Sự Kiện" size="md" active={mode === 'event'} badge={hasEventBadge} onClick={() => toggleMode('event')} />
+          <MedallionButton icon={UI_ASSETS.btnMail} label="Thư" size="md" active={mode === 'mail'} onClick={() => toggleMode('mail')} title="Hộp Thư & Nhập Giftcode" />
+          <div ref={settingsRef} className="relative">
+            <MedallionButton icon={UI_ASSETS.btnSettings} label="Cài Đặt" size="md" active={settingsOpen} onClick={() => setSettingsOpen((o) => !o)} />
             {settingsOpen && (
-              <div className="panel-pop-in notebook absolute right-0 mt-2 w-48 p-2 space-y-1.5 z-50">
-                <div className="font-display text-xs font-extrabold text-leather px-1">Cài Đặt & Dữ Liệu</div>
+              <div className="panel-pop-in notebook absolute right-0 mt-2 w-52 p-2.5 space-y-1.5 z-50">
+                <div className="font-display text-xs font-extrabold text-leather px-1">Cài Đặt & Lưu Trữ</div>
+                <button className="btn-ink w-full flex items-center gap-2 text-xs !py-1.5" onClick={() => { setSettingsOpen(false); setMode('chronicle'); }}>
+                  <BookOpen size={14} /> Biên Niên Sử Ngũ Long
+                </button>
                 <button className="btn-ink w-full flex items-center gap-2 text-xs !py-1.5" onClick={doExport}>
                   <Download size={14} /> Xuất Save JSON
                 </button>
@@ -196,62 +188,48 @@ export function HUD() {
           </div>
         </div>
 
-        {/* Cụm nút Zoom / Reset Camera gọn gàng ngay bên dưới góc trên phải khi ở Đảo Mây */}
+        {/* Thanh thời tiết & điều khiển Camera nhỏ gọn */}
         {onIsland && (
-          <div className="hud-pill flex items-center gap-1 p-1">
+          <div className="flex items-center gap-1 bg-[#142632]/75 backdrop-blur-sm border border-amber-400/50 rounded-full px-2 py-1 text-amber-50">
             <button
-              className="btn-ink !p-1.5 !shadow-none !border"
-              title="Phóng to (Cuộn chuột lên)"
-              onClick={() => emitCameraAction('in')}
+              type="button"
+              onClick={cycleWeather}
+              title={WEATHER_INFO[weather].desc}
+              className="flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/10 text-[11px] font-bold cursor-pointer"
             >
-              <ZoomIn size={14} />
+              <WIcon size={13} className="text-amber-300" />
+              <span>{isAstral ? 'Ngân Hà' : WEATHER_INFO[weather].name}</span>
             </button>
-            <button
-              className="btn-ink !p-1.5 !shadow-none !border"
-              title="Thu nhỏ (Cuộn chuột xuống)"
-              onClick={() => emitCameraAction('out')}
-            >
-              <ZoomOut size={14} />
-            </button>
-            <button
-              className="btn-ink !p-1.5 !shadow-none !border"
-              title="Đặt lại góc nhìn Đảo Mây"
-              onClick={() => emitCameraAction('reset')}
-            >
-              <Maximize2 size={14} />
-            </button>
+            <div className="w-[1px] h-3.5 bg-amber-300/30" />
+            <button type="button" onClick={() => emitCameraAction('in')} title="Phóng to" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><ZoomIn size={13} /></button>
+            <button type="button" onClick={() => emitCameraAction('out')} title="Thu nhỏ" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><ZoomOut size={13} /></button>
+            <button type="button" onClick={() => emitCameraAction('reset')} title="Đặt lại góc nhìn" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><Maximize2 size={13} /></button>
           </div>
         )}
       </div>
 
-      {/* 3. Góc dưới bên phải: Floating Action Dock */}
-      <div className="absolute bottom-3 right-3 pointer-events-auto flex items-end gap-2">
+      {/* 4. GÓC DƯỚI-TRÁI: Mở Rộng Lãnh Thổ & Long Quật (Kho Rồng) */}
+      <div className="absolute bottom-3 left-3 pointer-events-auto flex items-end gap-2.5">
+        <MedallionButton icon={UI_ASSETS.btnExpand} label="Mở Rộng" size="lg" active={mode === 'expand'} badge={hasExpandBadge} onClick={() => toggleMode('expand')} title="Mở Rộng Lãnh Thổ (Đảo Thánh Điện & Đảo Bốn Mùa)" />
+        <MedallionButton icon={UI_ASSETS.btnStorage} label="Long Quật" size="lg" active={mode === 'storage'} onClick={() => toggleMode('storage')} title="Long Quật — Kho Rồng & Quản Lý Đội Hình Đảo" />
+      </div>
+
+      {/* 5. GÓC DƯỚI-PHẢI: Cụm nút tròn chính nổi bật (Xuất Trận, Phụ Bản, Lai Tạo, Thánh Điện) */}
+      <div className="absolute bottom-3 right-3 pointer-events-auto flex items-end gap-2 sm:gap-2.5">
         {!onIsland && (
           <button
-            className="dock-btn w-16 h-16 flex flex-col items-center justify-center gap-0.5 text-leather"
-            title="Quay về Đảo Mây"
+            type="button"
             onClick={() => setMode('island')}
+            className="game-btn flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-[#16493e]/90 border-2 border-amber-400 text-amber-100 shadow-lg"
           >
-            <Home size={22} strokeWidth={2.4} />
-            <span className="text-[11px] leading-tight">Đảo Mây</span>
+            <Home size={24} />
+            <span className="game-text-shadow font-display text-[11px] font-extrabold">Đảo Mây</span>
           </button>
         )}
-        {DOCK_ACTIONS.map((a) => {
-          const Icon = a.icon;
-          const active = mode === a.mode;
-          return (
-            <button
-              key={a.mode}
-              className="dock-btn w-16 h-16 flex flex-col items-center justify-center gap-0.5 text-ink"
-              data-active={active}
-              title={a.title}
-              onClick={() => onDockClick(a.mode)}
-            >
-              <Icon size={22} strokeWidth={2.4} color={active ? '#4a2608' : a.accent} />
-              <span className="text-[11px] leading-tight">{a.label}</span>
-            </button>
-          );
-        })}
+        <MedallionButton icon={UI_ASSETS.btnSanctuary} label="Thánh Điện" size="lg" active={mode === 'sanctum'} onClick={() => toggleMode('sanctum')} title="Thánh Điện Phong Ấn & Đền Sự Kiện" />
+        <MedallionButton icon={UI_ASSETS.btnBreeding} label="Lai Tạo" size="lg" active={mode === 'alchemy'} onClick={() => toggleMode('alchemy')} title="Đài Lai Tạo Khắc Ấn (20 Biến Thể)" />
+        <MedallionButton icon={UI_ASSETS.btnDungeon} label="Phụ Bản" size="lg" active={mode === 'dungeon'} onClick={() => toggleMode('dungeon')} title="4 Phụ Bản Tài Nguyên (24 Tầng) & Boss Đợt" />
+        <MedallionButton icon={UI_ASSETS.btnBattle} label="Xuất Trận" size="lg" active={mode === 'pve' || mode === 'pvp'} onClick={() => setMode(mode === 'pve' ? 'pvp' : 'pve')} title="Chính Truyện PvE & Thách Đấu Bóng PvP" />
       </div>
 
       {toast && (

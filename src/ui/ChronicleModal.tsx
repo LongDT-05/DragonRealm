@@ -1,72 +1,63 @@
-import { BookOpen, X } from 'lucide-react';
 import { useGame } from '../store/gameStore';
 import { CHAPTERS, EPILOGUE, PROLOGUE, TIER_STORY } from '../data/chronicle';
 import { ELEMENT_INFO, SPECIES, TIERS, TIER_INFO } from '../data/dragons';
-import { DragonChip } from './DragonChip';
-import { TierBadge, tierFrame } from './Tier';
+import { DragonCard, GameModal } from './GameUI';
 
 export function ChronicleModal() {
-  const dragons = useGame((s) => s.dragons);
-  const setMode = useGame((s) => s.setMode);
+  const { dragons, setMode } = useGame();
   const owned = (id: string) => dragons.some((d) => d.speciesId === id);
   const count = CHAPTERS.filter((c) => owned(c.speciesId)).length;
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/45 p-4 pt-24">
-      <div className="notebook w-full max-w-4xl max-h-full overflow-auto p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl font-extrabold text-leather flex items-center gap-2"><BookOpen /> Biên Niên Sử Ngũ Long</h2>
-          <button className="btn-ink !px-2" onClick={() => setMode('island')}><X size={18} /></button>
-        </div>
-        <p className="text-sm italic mt-2">{PROLOGUE}</p>
+    <GameModal
+      title="Biên Niên Sử Ngũ Long — Thiên Vẫn Ký"
+      subtitle={`Đã quy phục ${count}/5 Ngũ Đại Long Đế · ${count === 5 ? 'Đã khai mở Ngân Hà!' : 'Hoàn tất 5 chương để đánh thức Sáng Thế Thiên Địa'}`}
+      onClose={() => setMode('island')}
+    >
+      <p className="text-sm italic bg-white/60 p-3 rounded-xl border border-leather/25">{PROLOGUE}</p>
 
-        <div className="mt-4 space-y-3">
-          {CHAPTERS.map((c) => {
-            const has = owned(c.speciesId);
-            const sp = SPECIES[c.speciesId];
-            const fr = tierFrame('legendary');
-            return (
-              <div key={c.speciesId} className={`${fr.className} p-3 ${has ? '' : 'grayscale opacity-70'}`} style={fr.style}>
-                <div className="flex items-center gap-3">
-                  <DragonChip sp={sp} />
-                  <div>
-                    <div className="font-display font-extrabold" style={{ color: ELEMENT_INFO[c.element].css }}>{c.epithet}</div>
-                    <div className="text-xs text-ink-soft">{sp.name} · {sp.title}</div>
-                  </div>
-                  <span className="ml-auto text-xs font-bold">{has ? '✦ Đã thức tỉnh' : '🔒 Chưa thức tỉnh'}</span>
-                </div>
-                <p className={`text-sm mt-2 leading-relaxed ${has ? '' : 'blur-[3px] select-none'}`}>{c.story}</p>
-                {!has && <div className="text-xs text-ink-soft mt-1">Đánh thức vị Long Thần này tại Đền Phong Ấn Sự Kiện để đọc trọn chương.</div>}
+      <div className="mt-4 space-y-3">
+        {CHAPTERS.map((c) => {
+          const has = owned(c.speciesId);
+          const sp = SPECIES[c.speciesId];
+          return (
+            <div key={c.speciesId} className={`p-3 rounded-xl bg-white/75 border-2 border-[#c89b44] flex flex-col sm:flex-row gap-3 items-center ${has ? '' : 'opacity-75'}`}>
+              <div className="shrink-0">
+                <DragonCard species={sp} revealStage={has ? 2 : 1} />
               </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-4 rounded-xl bg-indigo-950/90 text-indigo-100 p-3">
-          <div className="font-display font-extrabold text-amber-200">Chương Cuối — Nghi Thức Sáng Thế ({count}/5)</div>
-          <p className={`text-sm mt-1 leading-relaxed ${count === 5 ? '' : 'blur-[3px] select-none'}`}>{EPILOGUE}</p>
-        </div>
-
-        <div className="mt-4">
-          <div className="font-display font-extrabold">Sáu bậc phân cấp</div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-1">
-            {TIERS.map((t) => {
-              const fr = tierFrame(t);
-              const info = TIER_INFO[t];
-              return (
-                <div key={t} className={`${fr.className} p-2 text-xs`} style={fr.style}>
-                  <div className="flex items-center justify-between"><TierBadge tier={t} /><span className="font-bold">Tích nộ ~{info.chargeSeconds}s</span></div>
-                  <div className="mt-1">{TIER_STORY[t]}</div>
-                  <div className="mt-1 text-ink-soft">
-                    {info.breedable ? 'Lai tạo được · không giới hạn' : info.unique ? 'Không lai tạo · ĐỘC BẢN' : 'Không lai tạo · sở hữu nhiều con'}
-                    {' · '}{info.source}
-                  </div>
+              <div className="flex-1">
+                <div className="font-display text-base font-extrabold" style={{ color: ELEMENT_INFO[c.element].css }}>
+                  {c.epithet}
                 </div>
-              );
-            })}
-          </div>
+                <div className="text-xs text-ink-soft font-bold">{sp.name} · {sp.title}</div>
+                <p className="text-xs mt-1.5 leading-relaxed">{c.story}</p>
+                {sp.domain && (
+                  <div className="text-xs mt-1.5 font-bold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg inline-block">
+                    ✦ {sp.domain.name}: {sp.domain.desc}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 p-3 rounded-xl bg-[#163631]/90 text-amber-100">
+        <div className="font-display font-extrabold text-amber-300 mb-1.5">3 Phẩm Cấp Huyết Mạch (GDD v5.3)</div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          {TIERS.map((t) => (
+            <div key={t} className="p-2 rounded-lg bg-white/10 border border-white/15">
+              <div className="font-bold text-amber-200">{TIER_INFO[t].name}</div>
+              <p className="text-[11px] text-emerald-100/90 mt-0.5">{TIER_STORY[t]}</p>
+            </div>
+          ))}
         </div>
       </div>
-    </div>
+
+      <div className="mt-4 p-3 rounded-xl bg-indigo-950/90 text-amber-100 text-xs">
+        <div className="font-display font-extrabold text-amber-300">✦ Chương Kết — Nghi Thức Sáng Thế ({count}/5 Long Đế)</div>
+        <p className="mt-1">{EPILOGUE}</p>
+      </div>
+    </GameModal>
   );
 }

@@ -41,10 +41,7 @@ export const EPILOGUE =
   'Trên chiến trường, nối đủ 5 Long Thần theo đúng chiều Tương Sinh sẽ gọi ra tuyệt kỹ Sáng Thế Thiên Địa mang thuộc tính Hỗn Mang, bỏ qua mọi khắc chế.';
 
 export const TIER_STORY: Record<string, string> = {
-  basic: 'Rồng Cơ Bản (Kim, Mộc, Thủy, Hỏa, Thổ) — tích nộ siêu nhanh (4–5s) dẫn mạch Trận Pháp.',
-  elite: 'Rồng Tinh Anh — tạo Tinh Hoa +30%, mở khóa 1 kỹ năng chủ động, tích nộ 5–6s.',
-  rare: 'Rồng Quý Hiếm — nối tia Tương Sinh trên đảo, để lại Vùng Nguyên Tố, tích nộ 7–8s.',
-  ancient: 'Rồng Cổ Đại — biến đổi địa hình khi ngủ, hấp thụ Vùng Nguyên Tố, tích nộ 10–12s.',
-  epic: 'Rồng Sử Thi — song hệ uy lực, khuếch đại gấp đôi bán kính nổ Trận Pháp, tích nộ 13–15s.',
-  legendary: 'Ngũ Đại Long Thần Độc Bản (1/1) — sở hữu Thần Vực & tuyệt kỹ Sáng Thế Thiên Địa (Hỗn Mang), tích nộ 16–18s.',
+  origin: 'Nguyên Long (100% ngân sách) — nền tảng Ngũ Hành, nạp nộ nhanh và là phẩm cấp duy nhất mang Khắc Ấn (20 biến thể).',
+  variant: 'Dị Long (125% ngân sách) — Rồng Sự Kiện sở hữu 1 Nội tại độc quyền, tối đa 2 con trong đội hình.',
+  emperor: 'Ngũ Đại Long Đế Độc Bản (140% ngân sách, 1/1) — sở hữu Thần Vực (+15% tốc nộ hệ tương sinh) & Sáng Thế Thiên Địa (Ngân Hà).',
 };
