@@ -126,12 +126,12 @@ export function AlchemyModal() {
           </div>
 
           {result && (
-            <div className="p-3 rounded-xl bg-[#163631]/95 border-2 border-amber-400 flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-amber-50/90 border-2 border-[#c89b44] flex items-center gap-3">
               <DragonCard species={SPECIES[result.speciesId]} dragon={result} />
-              <div className="text-amber-100 text-xs space-y-1">
-                <div className="font-display text-base font-extrabold text-amber-300">✦ Rồng Non Ra Đời!</div>
+              <div className="text-[#3d230e] text-xs space-y-1">
+                <div className="font-display text-base font-extrabold text-amber-800">✦ Rồng Non Ra Đời!</div>
                 <div>{result.name} đã nở trên Đảo Mây (hoặc cất trong Long Quật nếu đảo đầy).</div>
-                <div className="text-emerald-200">Cho ăn 3 Linh Quả để tiến hóa lên Adult!</div>
+                <div className="text-emerald-800 font-bold">Cho ăn 3 Linh Quả để tiến hóa lên Adult!</div>
               </div>
             </div>
           )}

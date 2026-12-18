@@ -197,8 +197,8 @@ export function StorageModal() {
               species={sp}
               dragon={d}
               footer={
-                <div className="space-y-1.5 text-[10px] text-amber-100">
-                  <div className="flex justify-between px-1 text-emerald-200">
+                <div className="space-y-1.5 text-[10px] text-[#3d230e]">
+                  <div className="flex justify-between px-1 font-bold text-[#5a3b1e]">
                     <span>HP {st.hp}</span>
                     <span>ATK {st.atk}</span>
                     <span>No {d.satiety ?? 100}%</span>

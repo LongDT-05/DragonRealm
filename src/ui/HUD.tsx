@@ -251,8 +251,17 @@ export function HUD() {
       </div>
 
       {toast && (
-        <div className="panel-pop-in notebook mx-auto mt-16 w-fit px-4 py-1.5 text-sm font-bold pointer-events-none">
-          {toast}
+        <div className="panel-pop-in mx-auto mt-16 w-fit pointer-events-none">
+          <div
+            className="game-text-shadow px-4 py-1.5 rounded-full font-display text-sm font-extrabold text-amber-100"
+            style={{
+              background: 'linear-gradient(180deg, #1b5447 0%, #11352d 100%)',
+              border: '2px solid #d4a64a',
+              boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+            }}
+          >
+            {toast}
+          </div>
         </div>
       )}
     </div>

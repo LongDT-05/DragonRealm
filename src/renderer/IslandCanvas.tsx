@@ -7,7 +7,7 @@ import { dragonLevelCapForFloor } from '../data/progression';
 import { ElementBadge } from '../ui/ElementBadge';
 import { DragonChip } from '../ui/DragonChip';
 import { TierBadge } from '../ui/Tier';
-import { GameButton } from '../ui/GameUI';
+import { AntiqueBanner, GameButton } from '../ui/GameUI';
 import type { CameraEventAction } from '../ui/HUD';
 
 const STATE_TEXT: Record<string, string> = {
@@ -143,16 +143,13 @@ export function IslandCanvas() {
       )}
 
       {genesis && (
-        <div
-          className="notebook absolute top-16 left-1/2 -translate-x-1/2 px-4 py-1 text-center pointer-events-auto z-10"
-          style={{ background: 'linear-gradient(135deg,#2a1560,#4a2a96)', borderColor: '#ffd24a' }}
-        >
-          <div className="font-display font-extrabold text-amber-200 text-xs sm:text-sm">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 pointer-events-auto z-10">
+          <AntiqueBanner>
             ✦ Hội Tụ Ngũ Đại Long Đế — Ngân Hà Khai Mở ✦{' '}
-            <button className="underline ml-1 cursor-pointer" onClick={() => { sessionStorage.setItem('portal', '1'); setMode('pve'); }}>
+            <button className="underline text-amber-300 ml-1 cursor-pointer" onClick={() => { sessionStorage.setItem('portal', '1'); setMode('pve'); }}>
               Vào Cổng Thế Giới
             </button>
-          </div>
+          </AntiqueBanner>
         </div>
       )}
 

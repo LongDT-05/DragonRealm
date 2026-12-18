@@ -1,6 +1,6 @@
-// Hệ thống linh kiện UI chuẩn Game 2.5D sử dụng trực tiếp bộ asset ngọc bích – vàng từ public/assets/ui/.
+// Hệ thống linh kiện UI chuẩn Game 2.5D Cổ Phong — sử dụng trực tiếp bộ asset ngọc bích – vàng từ public/assets/ui/.
 import type { ReactNode } from 'react';
-import { ELEMENT_INFO, IMPRINT_INFO, SPECIES, TIER_INFO, type DragonInstance, type DragonSpecies } from '../data/dragons';
+import { ELEMENT_INFO, IMPRINT_INFO, TIER_INFO, type DragonInstance, type DragonSpecies } from '../data/dragons';
 import { UI_ASSETS } from '../renderer/assetLoader';
 import { ElementBadge } from './ElementBadge';
 
@@ -67,7 +67,6 @@ export function MedallionButton({
   icon: string;
   label: string;
   size?: 'md' | 'lg';
-  /** Nút điểm nhấn (Xuất Trận) phóng to 1.18x */
   featured?: boolean;
   active?: boolean;
   badge?: boolean;
@@ -113,6 +112,23 @@ export function MedallionButton({
   );
 }
 
+/** Thanh thông báo cổ phong ngọc bích viền vàng (chữ đậm có text-shadow rõ nét trên mọi nền) */
+export function AntiqueBanner({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={`game-text-shadow px-4 py-1.5 rounded-full font-display text-xs sm:text-sm font-extrabold text-amber-100 text-center ${className}`}
+      style={{
+        background: 'linear-gradient(180deg, #1b5447 0%, #11352d 100%)',
+        border: '2px solid #d4a64a',
+        boxShadow: '0 4px 14px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,240,190,0.3)',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Cửa sổ Popup dùng trực tiếp khung public/assets/ui/panel_modal.png với dải băng tiêu đề & nút đóng ruby */
 export function GameModal({
   title,
   subtitle,
@@ -128,49 +144,50 @@ export function GameModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-3 sm:p-5 modal-overlay-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[3px] p-2 sm:p-4 modal-overlay-in"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className={`modal-overshoot-in relative w-full ${maxWidth} max-h-[88vh] flex flex-col`}>
-        {/* Khung panel_modal làm viền + nền giấy cổ */}
-        <div
-          className="relative flex flex-col max-h-[88vh] rounded-2xl border-[3px] border-[#c89b44] shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_0_0_2px_rgba(32,96,74,0.85)] overflow-hidden"
-          style={{
-            background: 'linear-gradient(180deg, #faf0d4 0%, #f1dfb4 100%)',
-          }}
-        >
-          {/* Header ngọc bích & vàng kim */}
-          <div
-            className="relative flex items-center justify-between px-5 py-3 border-b-2 border-[#c89b44]"
-            style={{
-              background: 'linear-gradient(90deg, #16493e 0%, #236b58 50%, #16493e 100%)',
-            }}
-          >
-            <div>
-              <h2 className="game-text-shadow font-display text-xl sm:text-2xl font-extrabold text-amber-200 leading-tight">
-                {title}
-              </h2>
-              {subtitle && <p className="text-xs text-emerald-100/90 font-semibold mt-0.5">{subtitle}</p>}
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              title="Đóng"
-              className="game-btn w-10 h-10 p-0 shrink-0 cursor-pointer"
-            >
-              <img src={UI_ASSETS.iconClose} alt="Đóng" className="w-full h-full object-contain drop-shadow" draggable={false} />
-            </button>
-          </div>
+      <div
+        className={`modal-overshoot-in relative w-full ${maxWidth} h-[min(86vh,700px)] flex flex-col`}
+        style={{
+          backgroundImage: `url(${UI_ASSETS.panelModal})`,
+          backgroundSize: '100% 100%',
+          backgroundRepeat: 'no-repeat',
+          filter: 'drop-shadow(0 18px 42px rgba(0,0,0,0.62))',
+        }}
+      >
+        {/* Tiêu đề nằm gọn trên dải băng cuộn vàng ở đỉnh panel_modal.png */}
+        <div className="absolute top-[11%] left-1/2 -translate-x-1/2 w-[56%] text-center pointer-events-none select-none z-20">
+          <h2 className="font-display text-sm sm:text-xl font-extrabold text-[#4a280b] truncate leading-tight drop-shadow-[0_1px_0_rgba(255,248,220,0.85)]">
+            {title}
+          </h2>
+        </div>
 
-          {/* Nội dung cuộn mượt */}
-          <div className="p-4 sm:p-5 overflow-y-auto flex-1">{children}</div>
+        {/* Nút đóng ruby đặt khớp góc trên-phải của panel_modal.png */}
+        <button
+          type="button"
+          onClick={onClose}
+          title="Đóng"
+          className="game-btn absolute top-[9%] right-[2.5%] z-30 w-10 h-10 sm:w-12 sm:h-12 p-0 cursor-pointer"
+        >
+          <img src={UI_ASSETS.iconClose} alt="Đóng" className="w-full h-full object-contain drop-shadow" draggable={false} />
+        </button>
+
+        {/* Vùng nội dung nằm lọt trong lòng giấy cổ của panel_modal.png */}
+        <div className="flex-1 flex flex-col overflow-hidden pt-[19%] sm:pt-[17.5%] pb-[7%] px-[7.5%] sm:px-[7%]">
+          {subtitle && (
+            <div className="text-[11px] sm:text-xs font-bold text-[#6e4924] text-center mb-2.5 shrink-0">
+              {subtitle}
+            </div>
+          )}
+          <div className="flex-1 overflow-y-auto pr-1">{children}</div>
         </div>
       </div>
     </div>
   );
 }
 
-/** Thẻ rồng dùng đúng 3 khung phẩm cấp: card_origin, card_variant, card_emperor */
+/** Thẻ rồng cổ phong dùng trực tiếp 3 khung thật: card_origin, card_variant, card_emperor (KHÔNG dùng hộp đen phẳng) */
 export function DragonCard({
   species,
   dragon,
@@ -182,7 +199,6 @@ export function DragonCard({
   species: DragonSpecies;
   dragon?: DragonInstance;
   selected?: boolean;
-  /** 0 = bóng đen (<35 mảnh), 1 = lộ mắt & màu (35..69), 2 = lộ toàn thân */
   revealStage?: 0 | 1 | 2;
   onClick?: () => void;
   footer?: ReactNode;
@@ -195,22 +211,22 @@ export function DragonCard({
     ? 'brightness(0) drop-shadow(0 0 8px rgba(90,210,255,0.85))'
     : revealStage === 1
       ? 'brightness(0.45) contrast(1.25) drop-shadow(0 0 6px rgba(255,210,90,0.65))'
-      : 'drop-shadow(0 4px 6px rgba(0,0,0,0.35))';
+      : 'drop-shadow(0 4px 6px rgba(45,25,5,0.32))';
 
   return (
     <div
       onClick={onClick}
-      className={`relative flex flex-col items-center p-2.5 rounded-xl transition-transform duration-150 ${onClick ? 'cursor-pointer hover:scale-[1.03] active:scale-[0.97]' : ''} ${selected ? 'ring-3 ring-amber-400 shadow-[0_0_16px_rgba(255,208,74,0.75)]' : ''}`}
+      className={`relative flex flex-col items-center p-2.5 rounded-xl border-2 transition-transform duration-150 ${onClick ? 'cursor-pointer hover:scale-[1.03] active:scale-[0.97]' : ''} ${selected ? 'border-amber-500 ring-2 ring-amber-400 shadow-[0_0_16px_rgba(255,200,60,0.75)]' : 'border-[#c89b44]/65'}`}
       style={{
-        background: 'linear-gradient(180deg, rgba(22,42,56,0.92), rgba(14,26,38,0.96))',
+        background: 'linear-gradient(180deg, rgba(252,244,222,0.92), rgba(238,218,174,0.88))',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.7), 0 3px 8px rgba(72,42,10,0.16)',
       }}
     >
-      {/* Khung ảnh phẩm cấp */}
       <div className="relative w-28 h-36 flex items-center justify-center">
         <div
           className="absolute inset-2 rounded-lg"
           style={{
-            background: `radial-gradient(circle at 50% 45%, ${ELEMENT_INFO[species.elements[0]].css}55, rgba(10,18,28,0.92) 78%)`,
+            background: `radial-gradient(circle at 50% 45%, ${ELEMENT_INFO[species.elements[0]].css}45, #f5e6c2 82%)`,
           }}
         />
         {imgUrl ? (
@@ -225,7 +241,7 @@ export function DragonCard({
           <div
             className="relative z-10 w-16 h-16 rounded-full flex items-center justify-center font-display text-2xl font-extrabold text-white"
             style={{
-              background: `radial-gradient(circle, ${ELEMENT_INFO[species.elements[0]].css}, #1a2433)`,
+              background: `radial-gradient(circle, ${ELEMENT_INFO[species.elements[0]].css}, #284b44)`,
               filter: imgFilter,
             }}
           >
@@ -239,13 +255,16 @@ export function DragonCard({
           className="pointer-events-none absolute inset-0 z-20 w-full h-full object-fill"
         />
         {dragon && (
-          <span className="game-text-shadow absolute top-1.5 left-2 z-30 px-1.5 py-0.5 rounded bg-black/65 text-[10px] font-extrabold text-amber-200">
+          <span
+            className="game-text-shadow absolute top-1.5 left-2 z-30 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-amber-100"
+            style={{ background: '#1a4f43', border: '1px solid #d4a64a' }}
+          >
             Lv.{dragon.level}
           </span>
         )}
         {dragon?.imprint && (
           <span
-            className="game-text-shadow absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold text-white border border-white/50 whitespace-nowrap"
+            className="game-text-shadow absolute bottom-1 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold text-white border border-amber-200 whitespace-nowrap"
             style={{ background: ELEMENT_INFO[dragon.imprint].css }}
           >
             {IMPRINT_INFO[dragon.imprint].name}
@@ -254,17 +273,17 @@ export function DragonCard({
       </div>
 
       <div className="mt-1.5 text-center w-full">
-        <div className="game-text-shadow font-display text-xs font-extrabold text-amber-100 truncate">
+        <div className="font-display text-xs font-extrabold text-[#3d230e] truncate">
           {dragon ? dragon.name : species.name}
         </div>
         <div className="flex items-center justify-center gap-1 mt-0.5 flex-wrap">
           {species.elements.map((e) => <ElementBadge key={e} el={e} />)}
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white" style={{ background: tier.color }}>
+          <span className="game-text-shadow text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white" style={{ background: tier.color }}>
             {tier.name}
           </span>
         </div>
       </div>
-      {footer && <div className="w-full mt-1.5">{footer}</div>}
+      {footer && <div className="w-full mt-1.5 text-[#3d230e]">{footer}</div>}
     </div>
   );
 }

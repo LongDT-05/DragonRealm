@@ -81,13 +81,13 @@ export function EventSanctumModal() {
                 key={id}
                 species={sp}
                 footer={
-                  <div className="space-y-1.5 text-[11px] text-amber-100">
+                  <div className="space-y-1.5 text-[11px] text-[#3d230e]">
                     {sp.domain && (
-                      <div className="bg-amber-500/20 border border-amber-400/40 rounded px-2 py-1 text-amber-200">
+                      <div className="bg-amber-100/90 border border-amber-400/60 rounded px-2 py-1 text-amber-950">
                         <b>✦ {sp.domain.name}:</b> {sp.domain.desc}
                       </div>
                     )}
-                    <div className="text-emerald-200/90 text-[10px]">
+                    <div className="text-[#5c3d20] text-[10px] font-bold">
                       Cần: {req.runes} Cổ Ngữ · {req.essence} Tinh Hoa · {req.milestoneLabel}
                     </div>
                     <GameButton
@@ -122,13 +122,13 @@ export function EventSanctumModal() {
                   species={sp}
                   revealStage={stage}
                   footer={
-                    <div className="space-y-1.5 text-[11px] text-amber-100">
+                    <div className="space-y-1.5 text-[11px] text-[#3d230e]">
                       {sp.passive && (
-                        <div className="bg-teal-500/20 border border-teal-300/40 rounded px-2 py-1 text-teal-100">
+                        <div className="bg-emerald-100/85 border border-emerald-500/50 rounded px-2 py-1 text-emerald-950">
                           <b>✦ {sp.passive.name}:</b> {sp.passive.desc}
                         </div>
                       )}
-                      <div className="text-[10px] text-amber-200/90">
+                      <div className="text-[10px] text-[#6a4822] font-bold">
                         {stage === 0 ? 'Bóng mờ bí ẩn (gom 35 mảnh để hé lộ)' : stage === 1 ? 'Đang hé lộ hình hài (gom 70 mảnh)' : 'Đã lộ diện toàn thân!'}
                       </div>
                       <GameButton
