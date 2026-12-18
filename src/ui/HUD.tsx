@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, RotateCcw, Upload, Sun, Sparkles, CloudLightning, ZoomIn, ZoomOut, Maximize2, Home, BookOpen } from 'lucide-react';
+import { Download, RotateCcw, Upload, Sun, Sparkles, CloudLightning, ZoomIn, ZoomOut, Maximize2, Home, BookOpen, Move } from 'lucide-react';
 import {
   WEATHER_INFO, lordXpForNext, ownsAllLords, useGame,
   type Mode, type Weather,
@@ -89,12 +89,20 @@ export function HUD() {
           title="Hồ sơ Long Chủ — Bấm để về Đảo Mây"
           className="relative w-[228px] sm:w-[258px] h-[106px] sm:h-[118px] cursor-pointer text-left transition-transform hover:scale-[1.02] active:scale-[0.98]"
         >
-          {/* Ảnh rồng vàng đại diện trong khung tròn */}
-          <div className="absolute left-[14%] top-[24%] w-[24%] h-[50%] rounded-full overflow-hidden flex items-center justify-center bg-[#102d2a]">
-            <img src="/assets/dragons/adult/metal_sovereign.png" alt="Avatar" className="w-full h-full object-contain scale-110" draggable={false} />
+          {/* Ảnh chân dung rồng vàng sắc nét đặt chuẩn trong vòng tròn avatar */}
+          <div
+            className="absolute left-[8%] top-[16%] w-[31%] h-[63%] rounded-full overflow-hidden flex items-center justify-center"
+            style={{ background: 'radial-gradient(circle at 50% 42%, #3a7c68 0%, #102e29 78%)' }}
+          >
+            <img
+              src="/assets/dragons/adult/metal_sovereign.png"
+              alt="Long Chủ Avatar"
+              className="w-[115%] h-[115%] object-contain translate-y-1 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+              draggable={false}
+            />
           </div>
-          {/* Thanh XP tiến độ */}
-          <div className="absolute left-[38%] bottom-[22%] w-[46%] h-[9px] rounded-full bg-black/50 overflow-hidden">
+          {/* Thanh XP tiến độ xanh ngọc */}
+          <div className="absolute left-[38%] bottom-[22%] w-[46%] h-[9px] rounded-full bg-[#0e2620] border border-[#c89b44]/60 overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg, #32d670, #a8ff6a)' }}
@@ -161,6 +169,9 @@ export function HUD() {
             {settingsOpen && (
               <div className="panel-pop-in notebook absolute right-0 mt-2 w-52 p-2.5 space-y-1.5 z-50">
                 <div className="font-display text-xs font-extrabold text-leather px-1">Cài Đặt & Lưu Trữ</div>
+                <button className="btn-ink w-full flex items-center gap-2 text-xs !py-1.5" onClick={() => { setSettingsOpen(false); window.dispatchEvent(new CustomEvent('dragonrealm:layout-editor')); }}>
+                  <Move size={14} /> Căn Chỉnh Bố Cục (Phím L)
+                </button>
                 <button className="btn-ink w-full flex items-center gap-2 text-xs !py-1.5" onClick={() => { setSettingsOpen(false); setMode('chronicle'); }}>
                   <BookOpen size={14} /> Biên Niên Sử Ngũ Long
                 </button>
@@ -188,39 +199,46 @@ export function HUD() {
           </div>
         </div>
 
-        {/* Thanh thời tiết & điều khiển Camera nhỏ gọn */}
+        {/* Thanh thời tiết & điều khiển Camera phong cách ngọc bích – viền vàng cổ phong (không hộp đen mờ) */}
         {onIsland && (
-          <div className="flex items-center gap-1 bg-[#142632]/75 backdrop-blur-sm border border-amber-400/50 rounded-full px-2 py-1 text-amber-50">
+          <div
+            className="flex items-center gap-1 rounded-full px-2.5 py-1 text-amber-100"
+            style={{
+              background: 'linear-gradient(180deg, #1b5447, #11352d)',
+              border: '2px solid #d4a64a',
+              boxShadow: '0 4px 12px rgba(10, 22, 18, 0.42), inset 0 1px 0 rgba(255, 240, 190, 0.3)',
+            }}
+          >
             <button
               type="button"
               onClick={cycleWeather}
               title={WEATHER_INFO[weather].desc}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/10 text-[11px] font-bold cursor-pointer"
+              className="game-text-shadow flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-amber-300/15 text-[11px] font-display font-extrabold cursor-pointer"
             >
               <WIcon size={13} className="text-amber-300" />
               <span>{isAstral ? 'Ngân Hà' : WEATHER_INFO[weather].name}</span>
             </button>
-            <div className="w-[1px] h-3.5 bg-amber-300/30" />
-            <button type="button" onClick={() => emitCameraAction('in')} title="Phóng to" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><ZoomIn size={13} /></button>
-            <button type="button" onClick={() => emitCameraAction('out')} title="Thu nhỏ" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><ZoomOut size={13} /></button>
-            <button type="button" onClick={() => emitCameraAction('reset')} title="Đặt lại góc nhìn" className="p-1 hover:bg-white/10 rounded-full cursor-pointer"><Maximize2 size={13} /></button>
+            <div className="w-[1px] h-3.5 bg-amber-400/45" />
+            <button type="button" onClick={() => emitCameraAction('in')} title="Phóng to" className="p-1 hover:bg-amber-300/15 rounded-full cursor-pointer text-amber-200"><ZoomIn size={13} /></button>
+            <button type="button" onClick={() => emitCameraAction('out')} title="Thu nhỏ" className="p-1 hover:bg-amber-300/15 rounded-full cursor-pointer text-amber-200"><ZoomOut size={13} /></button>
+            <button type="button" onClick={() => emitCameraAction('reset')} title="Đặt lại góc nhìn" className="p-1 hover:bg-amber-300/15 rounded-full cursor-pointer text-amber-200"><Maximize2 size={13} /></button>
           </div>
         )}
       </div>
 
-      {/* 4. GÓC DƯỚI-TRÁI: Mở Rộng Lãnh Thổ & Long Quật (Kho Rồng) */}
-      <div className="absolute bottom-3 left-3 pointer-events-auto flex items-end gap-2.5">
+      {/* 4. GÓC DƯỚI-TRÁI: Nâng lên 12px (bottom-6) để nhãn chữ không sát mép dưới trình duyệt */}
+      <div className="absolute bottom-6 left-3 pointer-events-auto flex items-end gap-2.5">
         <MedallionButton icon={UI_ASSETS.btnExpand} label="Mở Rộng" size="lg" active={mode === 'expand'} badge={hasExpandBadge} onClick={() => toggleMode('expand')} title="Mở Rộng Lãnh Thổ (Đảo Thánh Điện & Đảo Bốn Mùa)" />
         <MedallionButton icon={UI_ASSETS.btnStorage} label="Long Quật" size="lg" active={mode === 'storage'} onClick={() => toggleMode('storage')} title="Long Quật — Kho Rồng & Quản Lý Đội Hình Đảo" />
       </div>
 
-      {/* 5. GÓC DƯỚI-PHẢI: Cụm nút tròn chính nổi bật (Xuất Trận, Phụ Bản, Lai Tạo, Thánh Điện) */}
-      <div className="absolute bottom-3 right-3 pointer-events-auto flex items-end gap-2 sm:gap-2.5">
+      {/* 5. GÓC DƯỚI-PHẢI: Phóng to nút Xuất Trận (btn_battle) 1.18x tạo điểm nhấn thị giác chuẩn game */}
+      <div className="absolute bottom-4 right-3 pointer-events-auto flex items-end gap-2 sm:gap-2.5">
         {!onIsland && (
           <button
             type="button"
             onClick={() => setMode('island')}
-            className="game-btn flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-[#16493e]/90 border-2 border-amber-400 text-amber-100 shadow-lg"
+            className="game-btn flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-[#16493e] border-2 border-amber-400 text-amber-100 shadow-lg"
           >
             <Home size={24} />
             <span className="game-text-shadow font-display text-[11px] font-extrabold">Đảo Mây</span>
@@ -229,7 +247,7 @@ export function HUD() {
         <MedallionButton icon={UI_ASSETS.btnSanctuary} label="Thánh Điện" size="lg" active={mode === 'sanctum'} onClick={() => toggleMode('sanctum')} title="Thánh Điện Phong Ấn & Đền Sự Kiện" />
         <MedallionButton icon={UI_ASSETS.btnBreeding} label="Lai Tạo" size="lg" active={mode === 'alchemy'} onClick={() => toggleMode('alchemy')} title="Đài Lai Tạo Khắc Ấn (20 Biến Thể)" />
         <MedallionButton icon={UI_ASSETS.btnDungeon} label="Phụ Bản" size="lg" active={mode === 'dungeon'} onClick={() => toggleMode('dungeon')} title="4 Phụ Bản Tài Nguyên (24 Tầng) & Boss Đợt" />
-        <MedallionButton icon={UI_ASSETS.btnBattle} label="Xuất Trận" size="lg" active={mode === 'pve' || mode === 'pvp'} onClick={() => setMode(mode === 'pve' ? 'pvp' : 'pve')} title="Chính Truyện PvE & Thách Đấu Bóng PvP" />
+        <MedallionButton icon={UI_ASSETS.btnBattle} label="Xuất Trận" size="lg" featured active={mode === 'pve' || mode === 'pvp'} onClick={() => setMode(mode === 'pve' ? 'pvp' : 'pve')} title="Chính Truyện PvE & Thách Đấu Bóng PvP" />
       </div>
 
       {toast && (

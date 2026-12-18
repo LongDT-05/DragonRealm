@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpCircle, Camera, Heart, Sparkles } from 'lucide-react';
-import { IslandEngine, type LinkInfo } from '../core/IslandEngine';
+import { ArrowUpCircle, Camera, Copy, Heart, RotateCcw, Sparkles } from 'lucide-react';
+import { IslandEngine, type LinkInfo, type SelectedLayoutItem } from '../core/IslandEngine';
 import { FEED_FRUIT_COST, maxIslandSlots, ownsAllLords, useGame } from '../store/gameStore';
 import { ELEMENT_INFO, IMPRINT_INFO, SPECIES, TIER_INFO, getStats, type DragonInstance } from '../data/dragons';
 import { dragonLevelCapForFloor } from '../data/progression';
@@ -29,6 +29,9 @@ export function IslandCanvas() {
   const [links, setLinks] = useState<LinkInfo[]>([]);
   const [stateText, setStateText] = useState('');
   const [initError, setInitError] = useState<string | null>(null);
+  const [layoutEdit, setLayoutEdit] = useState(false);
+  const [selectedLayout, setSelectedLayout] = useState<SelectedLayoutItem | null>(null);
+  const [copyMsg, setCopyMsg] = useState('');
 
   const dragons = useGame((s) => s.dragons);
   const fruit = useGame((s) => s.fruit);
@@ -56,6 +59,7 @@ export function IslandCanvas() {
       onPortal: () => { sessionStorage.setItem('portal', '1'); useGame.getState().setMode('pve'); },
       onBreedingAltar: () => useGame.getState().setMode('alchemy'),
       onTerritoryLock: () => useGame.getState().setMode('expand'),
+      onLayoutSelect: setSelectedLayout,
     });
     engineRef.current = engine;
     engine.setWeather(st0.weather, true);
@@ -76,6 +80,28 @@ export function IslandCanvas() {
   useEffect(() => { engineRef.current?.setTerritories(unlockedTerritories); }, [unlockedTerritories]);
   useEffect(() => { engineRef.current?.setSelected(selected); }, [selected]);
   useEffect(() => { engineRef.current?.setFollow(following && selected ? selected : null); }, [following, selected]);
+  useEffect(() => { engineRef.current?.setLayoutEditMode(layoutEdit); }, [layoutEdit]);
+
+  // Phím tắt L & sự kiện Cài Đặt bật/tắt Dev Layout Editor (+ / - scale, [ / ] zIndex)
+  useEffect(() => {
+    const onToggle = () => setLayoutEdit((v) => !v);
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'l' || e.key === 'L') { setLayoutEdit((v) => !v); return; }
+      if (!layoutEdit) return;
+      if (e.key === '+' || e.key === '=') engineRef.current?.nudgeSelectedScale(0.05);
+      else if (e.key === '-' || e.key === '_') engineRef.current?.nudgeSelectedScale(-0.05);
+      else if (e.key === '[') engineRef.current?.nudgeSelectedZ(-10);
+      else if (e.key === ']') engineRef.current?.nudgeSelectedZ(10);
+    };
+    window.addEventListener('dragonrealm:layout-editor', onToggle);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('dragonrealm:layout-editor', onToggle);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [layoutEdit]);
 
   useEffect(() => {
     const onCam = (e: Event) => {
@@ -127,6 +153,47 @@ export function IslandCanvas() {
               Vào Cổng Thế Giới
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Thanh Dev Layout Editor cổ phong (phím tắt L) — kéo thả lưu localStorage & Copy JSON */}
+      {layoutEdit && (
+        <div className="panel-pop-in notebook absolute bottom-6 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs max-w-[92vw]">
+          <span className="font-display font-extrabold text-leather">🛠 Layout Editor (L)</span>
+          {selectedLayout ? (
+            <>
+              <span className="font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full">
+                {selectedLayout.entry.label} ({selectedLayout.entry.x}, {selectedLayout.entry.y}) · s:{selectedLayout.entry.scale.toFixed(2)} · z:{selectedLayout.entry.zIndex}
+              </span>
+              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(-0.05)}>Scale -</button>
+              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(0.05)}>Scale +</button>
+              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedZ(-10)}>Z [</button>
+              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedZ(10)}>Z ]</button>
+            </>
+          ) : (
+            <span className="text-ink-soft font-semibold">Click chọn công trình/suối/đảo phụ rồi kéo thả (tự lưu F5)</span>
+          )}
+          <button
+            className="btn-ink !px-2.5 !py-0.5 flex items-center gap-1"
+            onClick={() => {
+              const json = engineRef.current?.exportLayoutJson() ?? '';
+              navigator.clipboard?.writeText(json).then(() => {
+                setCopyMsg('Đã copy JSON tọa độ!');
+                setTimeout(() => setCopyMsg(''), 2200);
+              });
+            }}
+          >
+            <Copy size={12} /> Copy JSON Tọa Độ
+          </button>
+          <button
+            className="btn-ink !px-2 !py-0.5 flex items-center gap-1 text-red-800"
+            onClick={() => engineRef.current?.resetLayout()}
+            title="Khôi phục bố cục mặc định"
+          >
+            <RotateCcw size={12} /> Reset
+          </button>
+          <button className="btn-ink !px-2 !py-0.5" onClick={() => setLayoutEdit(false)}>Đóng</button>
+          {copyMsg && <span className="font-extrabold text-emerald-800">{copyMsg}</span>}
         </div>
       )}
 

@@ -58,6 +58,7 @@ export function MedallionButton({
   icon,
   label,
   size = 'lg',
+  featured = false,
   active = false,
   badge = false,
   onClick,
@@ -66,12 +67,18 @@ export function MedallionButton({
   icon: string;
   label: string;
   size?: 'md' | 'lg';
+  /** Nút điểm nhấn (Xuất Trận) phóng to 1.18x */
+  featured?: boolean;
   active?: boolean;
   badge?: boolean;
   onClick: () => void;
   title?: string;
 }) {
-  const dim = size === 'lg' ? 'w-16 h-16 sm:w-[70px] sm:h-[70px]' : 'w-12 h-12 sm:w-14 sm:h-14';
+  const dim = featured
+    ? 'w-[76px] h-[76px] sm:w-[84px] sm:h-[84px]'
+    : size === 'lg'
+      ? 'w-16 h-16 sm:w-[70px] sm:h-[70px]'
+      : 'w-12 h-12 sm:w-14 sm:h-14';
   return (
     <button
       type="button"
@@ -84,13 +91,22 @@ export function MedallionButton({
           src={icon}
           alt={label}
           draggable={false}
-          className={`w-full h-full object-contain drop-shadow-[0_5px_8px_rgba(12,18,30,0.55)] transition-all ${active ? 'brightness-115 drop-shadow-[0_0_12px_rgba(255,215,90,0.95)]' : ''}`}
+          className={`w-full h-full object-contain drop-shadow-[0_5px_8px_rgba(12,18,30,0.5)] transition-all ${active ? 'brightness-115 drop-shadow-[0_0_12px_rgba(255,215,90,0.95)]' : ''}`}
         />
         {badge && (
           <span className="badge-pulse absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 border-2 border-amber-200 shadow-[0_0_8px_rgba(255,60,60,0.95)]" />
         )}
       </div>
-      <span className="game-text-shadow -mt-1.5 px-2 py-0.5 rounded-full bg-[#1a2433]/80 border border-amber-400/50 font-display text-[11px] font-extrabold text-amber-50 whitespace-nowrap leading-none">
+      <span
+        className={`game-text-shadow -mt-1.5 px-2.5 py-0.5 rounded-full font-display font-extrabold text-amber-100 whitespace-nowrap leading-none ${featured ? 'text-xs' : 'text-[11px]'}`}
+        style={{
+          background: featured
+            ? 'linear-gradient(180deg, #9c5b12, #633308)'
+            : 'linear-gradient(180deg, #1b5246, #11352d)',
+          border: `1.5px solid ${featured ? '#ffd86b' : '#d4a64a'}`,
+          boxShadow: '0 2px 5px rgba(0,0,0,0.35)',
+        }}
+      >
         {label}
       </span>
     </button>

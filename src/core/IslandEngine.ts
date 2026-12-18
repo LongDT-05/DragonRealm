@@ -1,17 +1,32 @@
-// Động cơ Đảo Mây 2.5D (PixiJS v8 — GDD v5.3):
-// sky_day -> parallax clouds -> island_base + 2 đảo mở rộng (Đảo Thánh Điện / Đảo Bốn Mùa) + cầu đá + sương khóa
-// -> lớp nước động (water_stream, water_waterfall, water_splash + WaterFlowFilter)
-// -> lớp Y-Sort (5 Kỳ Quan Nguyên Tố, Cổng Thế Giới + PortalVortexFilter, Đài Lai Tạo, cây/đèn đung đưa & đàn rồng).
+// Động cơ Đảo Mây 2.5D (PixiJS v8 — GDD v5.3 QA Polish):
+// - Bố cục sạch đọc từ src/config/islandLayout.json + Dev Layout Editor (phím L) tự lưu localStorage & Copy JSON
+// - Bóng tiếp xúc (Contact Shadow), 5 hệ Particle nguyên tố riêng từng Kỳ Quan, phản hồi bấm Juicy (180ms), bụi nắng & cánh hoa
+// - Vùng đi lại lõi thảm cỏ trung tâm + né vật cản động + siết chặt panBounds.
 import { Application, Container, Graphics, MeshPlane, Rectangle, Sprite, Text, type Texture } from 'pixi.js';
 import {
   ELEMENT_INFO, SPECIES, TIER_INFO, isSinh,
   type DragonInstance, type Element, type Tier,
 } from '../data/dragons';
 import type { TerritoryId } from '../data/progression';
+import defaultLayoutRaw from '../config/islandLayout.json';
 import { drawDragon, type DragonState } from '../renderer/dragonArt';
 import { ENV_ASSETS, getCachedTexture, loadTextureSafe } from '../renderer/assetLoader';
 import { PortalVortexFilter, WaterFlowFilter } from '../renderer/envShaders';
 import type { CosmicWeather, Weather } from '../store/gameStore';
+
+export const LAYOUT_STORAGE_KEY = 'dragon_realm_island_layout_v1';
+
+export interface LayoutEntry {
+  label: string;
+  x: number;
+  y: number;
+  scale: number;
+  zIndex: number;
+  rotation?: number;
+  obstacleRadius?: number;
+}
+export type IslandLayoutMap = Record<string, LayoutEntry>;
+export interface SelectedLayoutItem { id: string; entry: LayoutEntry }
 
 export interface IslandCallbacks {
   onPortal: () => void;
@@ -20,51 +35,26 @@ export interface IslandCallbacks {
   onEssence: (n: number) => void;
   onSelect: (uid: string | null) => void;
   onLinks: (links: LinkInfo[]) => void;
+  onLayoutSelect?: (item: SelectedLayoutItem | null) => void;
 }
 export interface LinkInfo { a: string; b: string; from: Element; to: Element }
 
-const RX = 460;
-const RY = 185;
-const MIN_SEPARATION = 105;
+const TIER_SCALE: Record<Tier, number> = { origin: 0.72, variant: 0.86, emperor: 1.0 };
 
-const TIER_SCALE: Record<Tier, number> = {
-  origin: 0.72,
-  variant: 0.86,
-  emperor: 1.0,
-};
-
-interface Zone { el: Element; name: string; x: number; y: number; r: number; color: number }
-const ZONES: Zone[] = [
-  { el: 'kim', name: 'Kỳ Quan Kim Khí', x: -165, y: -112, r: 95, color: 0xc9d3dd },
-  { el: 'moc', name: 'Kỳ Quan Cổ Mộc', x: -215, y: 52, r: 95, color: 0x5fc25a },
-  { el: 'thuy', name: 'Kỳ Quan Huyền Thủy', x: 135, y: -124, r: 90, color: 0x3fa7e8 },
-  { el: 'hoa', name: 'Kỳ Quan Hỏa Diệm', x: 255, y: 34, r: 95, color: 0xf0642d },
-  { el: 'tho', name: 'Kỳ Quan Hoàng Thổ', x: 228, y: -52, r: 95, color: 0xd7a53f },
-];
-const zoneOf = (el: Element) => ZONES.find((z) => z.el === el)!;
-
-/** Vùng cỏ xanh trung tâm cho rồng đi lại (tránh Bệ Rồng trái, bậc thang phải & mép vách đá) */
+/** Lõi thảm cỏ xanh trung tâm (70% diện tích thoáng cho rồng, tuyệt đối không trèo lên Bệ Rồng / cầu đá / bậc thang) */
 const WALKABLE_POLY: [number, number][] = [
-  [-160, -96],
-  [160, -96],
-  [230, -18],
-  [190, 74],
-  [25, 88],
-  [-150, 80],
-  [-192, 14],
+  [-150, -86],
+  [145, -86],
+  [208, -14],
+  [175, 68],
+  [26, 82],
+  [-138, 74],
+  [-180, 12],
 ];
 
-/** Vật cản quanh chân 5 Kỳ Quan, Đài Lai Tạo, Cổng Thế Giới & gốc cây để rồng né mượt */
-const OBSTACLES: { x: number; y: number; r: number }[] = [
-  { x: -172, y: -112, r: 54 }, // wonder_metal
-  { x: -242, y: 54, r: 58 },   // wonder_wood
-  { x: 135, y: -124, r: 52 },  // wonder_water
-  { x: 262, y: 34, r: 56 },    // wonder_fire
-  { x: 228, y: -52, r: 54 },   // wonder_earth
-  { x: -322, y: -62, r: 105 }, // breeding_altar + Bệ Rồng trái
-  { x: 16, y: -150, r: 72 },   // world_gate chính giữa rìa trên
-  { x: -85, y: -158, r: 38 },  // prop_tree_green
-  { x: 185, y: 122, r: 42 },   // prop_tree_green
+const STATIC_OBSTACLES: { x: number; y: number; r: number }[] = [
+  { x: 42, y: 46, r: 44 },    // cầu đá giữa suối
+  { x: 315, y: -68, r: 72 },  // bậc thang vườn phải
 ];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -75,6 +65,33 @@ function lerpColor(a: number, b: number, k: number) {
   const g = lerp((a >> 8) & 255, (b >> 8) & 255, k);
   const bl = lerp(a & 255, b & 255, k);
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+}
+
+function cloneDefaultLayout(): IslandLayoutMap {
+  return JSON.parse(JSON.stringify(defaultLayoutRaw)) as IslandLayoutMap;
+}
+
+function loadSavedLayout(): IslandLayoutMap {
+  const base = cloneDefaultLayout();
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return base;
+    const saved = JSON.parse(raw) as Partial<IslandLayoutMap>;
+    for (const key of Object.keys(base)) {
+      const ov = saved[key];
+      if (ov && typeof ov.x === 'number' && typeof ov.y === 'number') {
+        base[key] = {
+          ...base[key],
+          x: ov.x,
+          y: ov.y,
+          scale: typeof ov.scale === 'number' ? ov.scale : base[key].scale,
+          zIndex: typeof ov.zIndex === 'number' ? ov.zIndex : base[key].zIndex,
+          rotation: typeof ov.rotation === 'number' ? ov.rotation : base[key].rotation,
+        };
+      }
+    }
+  } catch { /* ignore */ }
+  return base;
 }
 
 function pointInPoly(x: number, y: number, poly: [number, number][]): boolean {
@@ -103,27 +120,12 @@ function clampToWalkable(x: number, y: number): { x: number; y: number } {
   return { x: bestX, y: bestY };
 }
 
-function avoidObstacles(x: number, y: number): { x: number; y: number } {
-  let rx = x, ry = y;
-  for (const o of OBSTACLES) {
-    const dx = rx - o.x, dy = ry - o.y;
-    const d = Math.hypot(dx, dy);
-    if (d < o.r) {
-      const nx = d > 0.01 ? dx / d : 0;
-      const ny = d > 0.01 ? dy / d : 1;
-      rx = o.x + nx * o.r;
-      ry = o.y + ny * o.r;
-    }
-  }
-  return clampToWalkable(rx, ry);
-}
-
-function clampIsland(x: number, y: number, _k = 0.88) {
-  return avoidObstacles(x, y);
-}
-function randomIn(z: Zone) {
-  const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * z.r * 0.65;
-  return clampIsland(z.x + Math.cos(a) * r, z.y + Math.sin(a) * r * 0.58);
+function juicySpringScale(t: number): number {
+  // 1.0 -> 1.08 -> 0.96 -> 1.0 trong 180ms (t từ 0 -> 1)
+  if (t <= 0 || t >= 1) return 1;
+  if (t < 0.38) return lerp(1.0, 1.08, t / 0.38);
+  if (t < 0.72) return lerp(1.08, 0.96, (t - 0.38) / 0.34);
+  return lerp(0.96, 1.0, (t - 0.72) / 0.28);
 }
 
 // ------------------------------------------------------------------ Actor Rồng
@@ -184,6 +186,7 @@ class Actor {
     this.zzz.anchor.set(0.5);
     this.zzz.visible = false;
 
+    // Tooltip cổ phong giấy da viền vàng (không hộp đen mờ)
     this.hoverTxt = new Text({
       text: '',
       style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 12, fontWeight: '800', fill: 0x3b2410 },
@@ -207,7 +210,7 @@ class Actor {
     this.c.cursor = 'pointer';
     this.c.hitArea = new Rectangle(-36, -74, 76, 84);
     this.body.scale.set(this.speciesScale);
-    const p = clampIsland(rand(-220, 220), rand(-70, 75));
+    const p = clampToWalkable(rand(-135, 135), rand(-55, 55));
     this.x = p.x; this.y = p.y;
   }
 
@@ -239,7 +242,7 @@ class Actor {
   }
 
   go(x: number, y: number, state: 'walk' | 'run' | 'fly', pending: 'eat' | 'sleep' | null = null) {
-    const p = clampIsland(x, y, 0.86);
+    const p = clampToWalkable(x, y);
     this.tx = p.x; this.ty = p.y;
     this.state = state;
     this.pending = pending;
@@ -249,20 +252,20 @@ class Actor {
   pickNext(weather: Weather) {
     const night = weather === 'moon', storm = weather === 'storm', sunny = weather === 'sunny';
     const opts: [string, number][] = [
-      ['walk', 32], ['run', sunny ? 16 : 7], ['fly', storm ? 3 : sunny ? 16 : 9],
-      ['eat', 12], ['sleep', night ? 34 : storm ? 16 : 8], ['idle', 12],
+      ['walk', 34], ['run', sunny ? 15 : 7], ['fly', storm ? 3 : sunny ? 16 : 9],
+      ['eat', 10], ['sleep', night ? 32 : storm ? 16 : 8], ['idle', 14],
     ];
     let total = 0; for (const o of opts) total += o[1];
     let r = Math.random() * total;
     let choice = 'idle';
     for (const [k, w] of opts) { r -= w; if (r <= 0) { choice = k; break; } }
-    const own = zoneOf(this.sp.elements[0]);
+    const rx = rand(-145, 165), ry = rand(-68, 65);
     switch (choice) {
-      case 'walk': this.go(rand(-RX * 0.82, RX * 0.82), rand(-RY * 0.72, RY * 0.72), 'walk'); break;
-      case 'run': this.go(rand(-RX * 0.82, RX * 0.82), rand(-RY * 0.72, RY * 0.72), 'run'); break;
-      case 'fly': this.go(rand(-RX * 0.85, RX * 0.85), rand(-RY * 0.75, RY * 0.75), 'fly'); break;
-      case 'eat': this.go(own.x + rand(-28, 28), own.y + rand(-12, 22), 'walk', 'eat'); break;
-      case 'sleep': { const p = randomIn(own); this.go(p.x, p.y, 'walk', 'sleep'); break; }
+      case 'walk': this.go(rx, ry, 'walk'); break;
+      case 'run': this.go(rx, ry, 'run'); break;
+      case 'fly': this.go(rx, ry, 'fly'); break;
+      case 'eat': this.go(rx * 0.7, ry * 0.7, 'walk', 'eat'); break;
+      case 'sleep': this.go(rx * 0.75, ry * 0.75, 'walk', 'sleep'); break;
       default: this.state = 'idle'; this.timer = rand(1.5, 4);
     }
   }
@@ -280,18 +283,18 @@ class Actor {
           break;
         case 'walk':
         case 'run': {
-          const sp = (this.state === 'run' ? 106 : 38) * (0.8 + (this.sp.attack.speed / 60) * 0.25);
+          const sp = (this.state === 'run' ? 104 : 38) * (0.8 + (this.sp.attack.speed / 60) * 0.25);
           this.phase += dt * (this.state === 'run' ? 14 : 8);
           if (this.moveToward(dt, sp)) this.arrive();
           break;
         }
         case 'fly': {
           if (this.flyStage === 'up') {
-            zTarget = 74;
-            if (this.z > 68) this.flyStage = 'cruise';
+            zTarget = 72;
+            if (this.z > 66) this.flyStage = 'cruise';
           } else if (this.flyStage === 'cruise') {
-            zTarget = 74 + Math.sin(this.t * 2) * 7;
-            if (this.moveToward(dt, 118)) this.flyStage = 'down';
+            zTarget = 72 + Math.sin(this.t * 2) * 6.5;
+            if (this.moveToward(dt, 114)) this.flyStage = 'down';
           } else {
             zTarget = 0;
             if (this.z < 1.5) { this.state = 'idle'; this.timer = rand(1, 3); }
@@ -409,16 +412,8 @@ class Actor {
     posBuf.update();
   }
 
-  triggerFeed() {
-    this.state = 'eat';
-    this.timer = 4.2;
-    this.sparkT = 1.4;
-  }
-
-  triggerBounce() {
-    this.bounceT = 1.0;
-    this.sparkT = 1.3;
-  }
+  triggerFeed() { this.state = 'eat'; this.timer = 4.2; this.sparkT = 1.4; }
+  triggerBounce() { this.bounceT = 1.0; this.sparkT = 1.3; }
 
   render(dt: number, selected: boolean, envTint: number, isAstral: boolean) {
     this.syncSprite();
@@ -463,7 +458,7 @@ class Actor {
         bob = Math.abs(Math.sin(this.phase)) * (vis === 'run' ? 3.2 : 1.8);
       }
       const totalSquash = bounceSquash + gaitSquash;
-      const baseH = this.inst.stage === 'baby' ? 98 : 152;
+      const baseH = this.inst.stage === 'baby' ? 96 : 150;
       const baseS = baseH / Math.max(1, this.meshH);
       this.mesh.scale.set(baseS * (1 + totalSquash), baseS * (1 - totalSquash));
       this.mesh.y = -bob + (vis === 'sleep' ? 6 : 0);
@@ -489,13 +484,14 @@ class Actor {
     this.body.y = -(this.z + bounceY);
     this.body.rotation = this.tilt;
 
+    // Bóng tiếp xúc mềm màu rêu đậm dưới chân rồng
     const height = clamp((this.z + bounceY) / 90, 0, 1);
     const breath = Math.sin(this.t * 2.2) * 0.03;
     const sleeping = this.state === 'sleep' && !this.held;
     const w = (sleeping ? 38 : 30) * sc * (1 - height * 0.45) * (1 + breath);
     this.shadow.clear();
-    this.shadow.ellipse(0, 1, w * 1.15, w * 0.3).fill({ color: 0x000000, alpha: 0.13 * (1 - height * 0.6) });
-    this.shadow.ellipse(0, 1, w * 0.8, w * 0.2).fill({ color: 0x000000, alpha: 0.24 * (1 - height * 0.7) });
+    this.shadow.ellipse(0, 1, w * 1.15, w * 0.3).fill({ color: 0x1a301a, alpha: 0.16 * (1 - height * 0.6) });
+    this.shadow.ellipse(0, 1, w * 0.8, w * 0.2).fill({ color: 0x142614, alpha: 0.28 * (1 - height * 0.7) });
 
     this.ring.clear();
     if (selected) {
@@ -549,8 +545,8 @@ class Actor {
             this.emoteTxt.text = sym;
             this.emoteBg.clear();
             this.emoteBg.roundRect(-14, -12, 28, 22, 10)
-              .fill({ color: 0xfff8e6, alpha: 0.94 })
-              .stroke({ width: 1.6, color: 0x8a5a2e, alpha: 0.85 });
+              .fill({ color: 0xfbf0d4, alpha: 0.96 })
+              .stroke({ width: 1.8, color: 0xc89b44, alpha: 0.95 });
             this.emoteMax = 2.1;
             this.emoteT = this.emoteMax;
           }
@@ -560,6 +556,7 @@ class Actor {
       this.emoteC.visible = false;
     }
 
+    // Tooltip giấy da cổ phong viền vàng khi hover rồng
     this.hoverK = lerp(this.hoverK, this.hovered && !this.held ? 1 : 0, 1 - Math.exp(-dt * 12));
     this.hoverTag.visible = this.hoverK > 0.02;
     if (this.hoverTag.visible) {
@@ -568,11 +565,11 @@ class Actor {
       if (tagStr !== this.hoverKey) {
         this.hoverKey = tagStr;
         this.hoverTxt.text = tagStr;
-        const padW = Math.max(92, this.hoverTxt.width + 18);
+        const padW = Math.max(96, this.hoverTxt.width + 20);
         this.hoverBg.clear();
-        this.hoverBg.roundRect(-padW / 2, -12, padW, 24, 9)
-          .fill({ color: 0xfbf0d4, alpha: 0.95 })
-          .stroke({ width: 2, color: tierInfo.color, alpha: 0.95 });
+        this.hoverBg.roundRect(-padW / 2, -13, padW, 26, 10)
+          .fill({ color: 0xfbf0d4, alpha: 0.96 })
+          .stroke({ width: 2.2, color: 0xc89b44, alpha: 0.98 });
       }
       this.hoverTag.alpha = this.hoverK;
       this.hoverTag.position.set(0, headY - 14 - (1 - this.hoverK) * 6);
@@ -580,19 +577,30 @@ class Actor {
   }
 }
 
-// ------------------------------------------------------------------ Engine Đảo Mây 2.5D Mới
+// ------------------------------------------------------------------ Layout Node & Interactive Building
+interface EditableNode {
+  id: string;
+  target: Container;
+  baseScale: number;
+  flipX?: boolean;
+  /** Juicy bounce timer 0..1 (180ms) */
+  bounceT: number;
+  hoverTip?: Container;
+  hovered?: boolean;
+}
 interface ParallaxCloud { s: Sprite; speed: number; baseY: number; layer: number }
-interface SwayProp { s: Sprite; baseRot: number; phase: number; amp: number }
 interface TerritoryVisual {
   id: TerritoryId;
-  island: Sprite;
-  bridge: Sprite;
+  island: Container;
+  bridge: Container;
   fog: Sprite;
-  lock: Sprite;
-  unlockK: number; // 0 = locked, 1 = unlocked
+  lock: Container;
+  unlockK: number;
   burstG: Graphics;
   burstT: number;
 }
+interface StarBurst { x: number; y: number; vx: number; vy: number; r: number; col: number; age: number; max: number }
+interface AtmoParticle { x: number; y: number; vx: number; vy: number; r: number; rot: number; kind: 'mote' | 'petal'; ph: number }
 
 export class IslandEngine {
   private app!: Application;
@@ -615,28 +623,33 @@ export class IslandEngine {
   private subIslandsLayer = new Container();
   private mainIslandLayer = new Container();
   private waterLayer = new Container();
-  private objects = new Container(); // Y-sorted buildings, props, dragons
-  private fxLayer = new Container();
+  private objects = new Container();
+  private editorHighlightG = new Graphics();
   private zoneLabelLayer = new Container();
 
   private mainIslandSprite: Sprite | null = null;
-  private waterStreamSprite: Sprite | null = null;
-  private waterFallSprite: Sprite | null = null;
-  private waterfallMist: { x: number; y: number; vx: number; vy: number; r: number; age: number; max: number; isDrop: boolean }[] = [];
   private waterFilter = new WaterFlowFilter();
   private portalFilter = new PortalVortexFilter();
   private portalPlane = new Graphics();
-  private portalGlowG = new Graphics();
   private portalHovered = false;
   private portalHoverK = 0;
 
+  private layoutMap: IslandLayoutMap = loadSavedLayout();
+  private editableNodes = new Map<string, EditableNode>();
+  private layoutEditMode = false;
+  private selectedLayoutId: string | null = null;
+  private layoutDrag: { id: string; ox: number; oy: number } | null = null;
+
   private territories: Record<TerritoryId, TerritoryVisual | null> = { sanctuary: null, meadow: null };
   private unlockedState: Record<TerritoryId, boolean> = { sanctuary: false, meadow: false };
-  private swayProps: SwayProp[] = [];
-  private lanternGlows: { x: number; y: number; ph: number }[] = [];
+  private lanternIds = ['prop_lantern_left', 'prop_lantern_right'];
 
+  private waterfallMist: { x: number; y: number; vx: number; vy: number; r: number; age: number; max: number; isDrop: boolean }[] = [];
+  private atmoParticles: AtmoParticle[] = [];
+  private starBursts: StarBurst[] = [];
   private streamFxG = new Graphics();
-  private ambientGlowG = new Graphics();
+  private wonderFxG = new Graphics();
+  private atmoFxG = new Graphics();
   private linkG = new Graphics();
   private clickFxG = new Graphics();
   private rainG = new Graphics();
@@ -646,7 +659,6 @@ export class IslandEngine {
   private pendingDragons: DragonInstance[] = [];
   private waterSplashes: { x: number; y: number; age: number; max: number }[] = [];
   private floatingEssences: { c: Container; x: number; y: number; vx: number; vy: number; age: number; max: number }[] = [];
-  private floatingLabels: { text: Text; startY: number; age: number; max: number }[] = [];
   private rain: { x: number; y: number; v: number }[] = [];
 
   private weather: Weather = 'sunny';
@@ -695,21 +707,22 @@ export class IslandEngine {
     app.stage.hitArea = app.screen;
 
     this.starfieldG.blendMode = 'add';
-    this.ambientGlowG.blendMode = 'add';
-    this.portalGlowG.blendMode = 'add';
+    this.wonderFxG.blendMode = 'add';
     this.linkG.blendMode = 'add';
     this.objects.sortableChildren = true;
+    this.subIslandsLayer.sortableChildren = true;
 
     this.island.addChild(
       this.subIslandsLayer,
       this.mainIslandLayer,
       this.waterLayer,
       this.streamFxG,
-      this.ambientGlowG,
       this.objects,
+      this.wonderFxG,
       this.linkG,
       this.clickFxG,
-      this.fxLayer,
+      this.atmoFxG,
+      this.editorHighlightG,
       this.zoneLabelLayer,
     );
     this.world.addChild(this.island);
@@ -725,6 +738,7 @@ export class IslandEngine {
     );
 
     this.buildStarfield();
+    this.initAtmoParticles();
     await this.loadAllAssets();
 
     app.canvas.addEventListener('wheel', this.onWheelBound, { passive: false });
@@ -733,6 +747,9 @@ export class IslandEngine {
     app.stage.on('pointerupoutside', () => this.onUp());
     app.stage.on('pointerdown', (e) => {
       if (e.target === app.stage) {
+        if (this.layoutEditMode) {
+          this.selectLayoutItem(null);
+        }
         this.panning = { sx: e.global.x, sy: e.global.y, ox: this.panX, oy: this.panY, moved: false };
       }
     });
@@ -752,7 +769,72 @@ export class IslandEngine {
     this.ready = false;
   }
 
-  // -------------------------------------------------------------- Public API
+  // -------------------------------------------------------------- Dev Layout Editor API
+  setLayoutEditMode(on: boolean) {
+    this.layoutEditMode = on;
+    if (!on) this.selectLayoutItem(null);
+    this.editorHighlightG.visible = on;
+  }
+
+  private selectLayoutItem(id: string | null) {
+    this.selectedLayoutId = id;
+    if (!id || !this.layoutMap[id]) {
+      this.cb.onLayoutSelect?.(null);
+      return;
+    }
+    this.cb.onLayoutSelect?.({ id, entry: { ...this.layoutMap[id] } });
+  }
+
+  private persistLayout() {
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(this.layoutMap));
+    } catch { /* ignore */ }
+    if (this.selectedLayoutId && this.layoutMap[this.selectedLayoutId]) {
+      this.cb.onLayoutSelect?.({ id: this.selectedLayoutId, entry: { ...this.layoutMap[this.selectedLayoutId] } });
+    }
+  }
+
+  private applyNodeLayout(id: string) {
+    const node = this.editableNodes.get(id);
+    const entry = this.layoutMap[id];
+    if (!node || !entry) return;
+    node.target.position.set(entry.x, entry.y);
+    node.target.zIndex = entry.zIndex;
+    const sc = node.baseScale * entry.scale;
+    node.target.scale.set(node.flipX ? -sc : sc, sc);
+    if (typeof entry.rotation === 'number') node.target.rotation = entry.rotation;
+  }
+
+  nudgeSelectedScale(delta: number) {
+    if (!this.layoutEditMode || !this.selectedLayoutId) return;
+    const e = this.layoutMap[this.selectedLayoutId];
+    if (!e) return;
+    e.scale = Math.round(clamp(e.scale + delta, 0.35, 2.5) * 100) / 100;
+    this.applyNodeLayout(this.selectedLayoutId);
+    this.persistLayout();
+  }
+
+  nudgeSelectedZ(delta: number) {
+    if (!this.layoutEditMode || !this.selectedLayoutId) return;
+    const e = this.layoutMap[this.selectedLayoutId];
+    if (!e) return;
+    e.zIndex = Math.round(e.zIndex + delta);
+    this.applyNodeLayout(this.selectedLayoutId);
+    this.persistLayout();
+  }
+
+  exportLayoutJson(): string {
+    return JSON.stringify(this.layoutMap, null, 2);
+  }
+
+  resetLayout() {
+    this.layoutMap = cloneDefaultLayout();
+    try { localStorage.removeItem(LAYOUT_STORAGE_KEY); } catch { /* ignore */ }
+    for (const id of this.editableNodes.keys()) this.applyNodeLayout(id);
+    this.selectLayoutItem(this.selectedLayoutId);
+  }
+
+  // -------------------------------------------------------------- Public Game API
   syncDragons(list: DragonInstance[]) {
     this.pendingDragons = list;
     if (!this.ready) return;
@@ -764,18 +846,15 @@ export class IslandEngine {
       const ex = this.actors.get(d.uid);
       if (ex) { ex.inst = d; continue; }
       const a = new Actor(d);
-      const z = zoneOf(a.sp.elements[0]);
-      let bestX = z.x, bestY = z.y;
-      for (let tries = 0; tries < 14; tries++) {
-        const cand = tries < 6
-          ? clampIsland(z.x + rand(-110, 110), z.y + rand(-50, 50), 0.85)
-          : clampIsland(rand(-RX * 0.78, RX * 0.78), rand(-RY * 0.65, RY * 0.65), 0.85);
-        const tooClose = [...this.actors.values()].some((o) => Math.hypot(o.x - cand.x, o.y - cand.y) < MIN_SEPARATION);
+      let bestX = 0, bestY = 0;
+      for (let tries = 0; tries < 16; tries++) {
+        const cand = this.avoidObstacles(rand(-140, 155), rand(-62, 62));
+        const tooClose = [...this.actors.values()].some((o) => Math.hypot(o.x - cand.x, o.y - cand.y) < 92);
         bestX = cand.x; bestY = cand.y;
         if (!tooClose) break;
       }
       a.x = bestX; a.y = bestY;
-      a.c.on('pointerdown', (e) => this.onDown(a, e.global.x, e.global.y));
+      a.c.on('pointerdown', (e) => this.onDownDragon(a, e.global.x, e.global.y));
       a.c.on('pointerover', () => { a.hovered = true; });
       a.c.on('pointerout', () => { a.hovered = false; });
       this.objects.addChild(a.c);
@@ -789,9 +868,7 @@ export class IslandEngine {
       const nowUnlocked = Boolean(unlocked[id]);
       this.unlockedState[id] = nowUnlocked;
       const tv = this.territories[id];
-      if (tv && !wasUnlocked && nowUnlocked) {
-        tv.burstT = 1.0; // hiệu ứng vỡ khóa & mây tan mượt mà
-      }
+      if (tv && !wasUnlocked && nowUnlocked) tv.burstT = 1.0;
     });
   }
 
@@ -805,38 +882,118 @@ export class IslandEngine {
   setFollow(uid: string | null) { this.followUid = uid; }
   triggerFeed(uid: string) { this.actors.get(uid)?.triggerFeed(); }
   getState(uid: string) { return this.actors.get(uid)?.state ?? 'idle'; }
-  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 0.48, 1.9); }
+  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 0.56, 1.85); }
   resetCamera() { this.followUid = null; this.userZoom = 1; this.panX = 0; this.panY = 0; }
 
-  // -------------------------------------------------------------- Asset Loading & 2.5D Layering
+  // -------------------------------------------------------------- Asset Loading & Clean Layout
+  private initAtmoParticles() {
+    this.atmoParticles = Array.from({ length: 24 }, (_, i) => ({
+      x: rand(-520, 520),
+      y: rand(-260, 220),
+      vx: i < 10 ? rand(14, 28) : rand(-8, 12),
+      vy: i < 10 ? rand(8, 16) : rand(-14, -4),
+      r: i < 10 ? rand(2.6, 4.2) : rand(1.6, 3.0),
+      rot: rand(0, Math.PI * 2),
+      kind: i < 10 ? 'petal' : 'mote',
+      ph: rand(0, Math.PI * 2),
+    }));
+  }
+
+  private createAntiqueTooltip(text: string): Container {
+    const c = new Container();
+    const t = new Text({
+      text,
+      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 12, fontWeight: '800', fill: 0x3b2410 },
+    });
+    t.anchor.set(0.5);
+    const padW = Math.max(96, t.width + 20);
+    const bg = new Graphics();
+    bg.roundRect(-padW / 2, -13, padW, 26, 10)
+      .fill({ color: 0xfbf0d4, alpha: 0.96 })
+      .stroke({ width: 2.2, color: 0xc89b44, alpha: 0.98 });
+    c.addChild(bg, t);
+    c.visible = false;
+    c.eventMode = 'none';
+    return c;
+  }
+
+  private spawnStarBurst(x: number, y: number, col = 0xffe680) {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + rand(-0.25, 0.25);
+      const spd = rand(36, 82);
+      this.starBursts.push({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 20,
+        r: rand(2.2, 4.2), col: i % 2 === 0 ? 0xffffff : col, age: 0, max: rand(0.42, 0.68),
+      });
+    }
+  }
+
+  private registerEditable(
+    id: string,
+    target: Container,
+    baseScale: number,
+    opts?: { flipX?: boolean; onGameClick?: () => void; burstCol?: number; hoverTip?: Container },
+  ) {
+    const node: EditableNode = { id, target, baseScale, flipX: opts?.flipX, bounceT: 0, hoverTip: opts?.hoverTip, hovered: false };
+    this.editableNodes.set(id, node);
+    this.applyNodeLayout(id);
+
+    target.eventMode = 'static';
+    target.cursor = 'pointer';
+    target.on('pointerover', () => {
+      node.hovered = true;
+      if (node.hoverTip) node.hoverTip.visible = true;
+      if (!this.layoutEditMode) node.bounceT = 0.001; // trigger 180ms juicy bounce
+    });
+    target.on('pointerout', () => {
+      node.hovered = false;
+      if (node.hoverTip) node.hoverTip.visible = false;
+    });
+    target.on('pointerdown', (e) => {
+      if (this.layoutEditMode) {
+        e.stopPropagation();
+        this.panning = null;
+        this.selectLayoutItem(id);
+        const parent = target.parent ?? this.island;
+        const lp = parent.toLocal({ x: e.global.x, y: e.global.y });
+        const cur = this.layoutMap[id];
+        this.layoutDrag = { id, ox: cur.x - lp.x, oy: cur.y - lp.y };
+        return;
+      }
+      e.stopPropagation();
+      node.bounceT = 0.001;
+      const cur = this.layoutMap[id];
+      this.spawnStarBurst(cur.x, cur.y - 45, opts?.burstCol ?? 0xffe680);
+      opts?.onGameClick?.();
+    });
+  }
+
   private async loadAllAssets() {
     const keys = Object.keys(ENV_ASSETS) as (keyof typeof ENV_ASSETS)[];
     const loaded = await Promise.all(keys.map((k) => loadTextureSafe(ENV_ASSETS[k])));
     if (this.destroyed) return;
     const tex = Object.fromEntries(keys.map((k, i) => [k, loaded[i]])) as Record<keyof typeof ENV_ASSETS, Texture | null>;
 
-    // 1. Bầu trời ban ngày (sky_day.png)
+    // 1. Bầu trời ban ngày sạch watermark 1920x1080
     if (tex.skyDay) {
       this.skySprite = new Sprite(tex.skyDay);
       this.bgLayer.addChild(this.skySprite);
     }
 
-    // 2. Mây trôi parallax (cloud_wide & cloud_fluffy) — 5 cụm ở nhiều tầng & tốc độ
+    // 2. Mây trôi parallax
     const cloudSpecs = [
-      { t: tex.cloudWide, layer: 0, yFrac: 0.16, w: 360, speed: 7, alpha: 0.72 },
-      { t: tex.cloudFluffy, layer: 0, yFrac: 0.30, w: 260, speed: 11, alpha: 0.78 },
-      { t: tex.cloudWide, layer: 0, yFrac: 0.66, w: 420, speed: 9, alpha: 0.65 },
-      { t: tex.cloudFluffy, layer: 1, yFrac: 0.80, w: 340, speed: 17, alpha: 0.48 },
-      { t: tex.cloudWide, layer: 1, yFrac: 0.88, w: 480, speed: 22, alpha: 0.36 },
+      { t: tex.cloudWide, layer: 0, yFrac: 0.15, w: 360, speed: 6, alpha: 0.72 },
+      { t: tex.cloudFluffy, layer: 0, yFrac: 0.28, w: 260, speed: 10, alpha: 0.78 },
+      { t: tex.cloudWide, layer: 0, yFrac: 0.66, w: 420, speed: 8, alpha: 0.65 },
+      { t: tex.cloudFluffy, layer: 1, yFrac: 0.80, w: 340, speed: 15, alpha: 0.45 },
+      { t: tex.cloudWide, layer: 1, yFrac: 0.89, w: 480, speed: 20, alpha: 0.34 },
     ];
-    const sw = this.app.screen.width || 1280;
-    const sh = this.app.screen.height || 720;
+    const sw = this.app.screen.width || 1280, sh = this.app.screen.height || 720;
     cloudSpecs.forEach((spec, idx) => {
       if (!spec.t) return;
       const s = new Sprite(spec.t);
       s.anchor.set(0.5);
-      const sc = spec.w / Math.max(1, spec.t.width);
-      s.scale.set(sc);
+      s.scale.set(spec.w / Math.max(1, spec.t.width));
       s.alpha = spec.alpha;
       s.x = ((idx + 0.3) / cloudSpecs.length) * (sw + 320) - 160;
       s.y = sh * spec.yFrac;
@@ -844,201 +1001,168 @@ export class IslandEngine {
       this.clouds.push({ s, speed: spec.speed, baseY: spec.yFrac, layer: spec.layer });
     });
 
-    // 3. Đế Đảo Mây chính (island_base.png)
+    // 3. Đế Đảo Mây chính
     if (tex.islandBase) {
       const sp = new Sprite(tex.islandBase);
       sp.anchor.set(0.5, 0.48);
-      const sc = 1080 / Math.max(1, tex.islandBase.width);
-      sp.scale.set(sc);
+      sp.scale.set(1080 / Math.max(1, tex.islandBase.width));
       this.mainIslandSprite = sp;
       this.mainIslandLayer.addChild(sp);
     }
 
-    // 4. Hai Đảo Mở Rộng + Cầu Đá Bay + Sương Mù Khóa + Bia Phong Ấn (hiện rõ một phần hai bên Đảo Chính)
-    this.buildTerritoryVisual('sanctuary', tex.islandSanctuary, tex.bridgeFloating, tex.fogLock, tex.lockMarker, {
-      islandX: 525, islandY: -205, islandW: 405,
-      bridgeX: 335, bridgeY: -125, bridgeW: 215, flipBridge: false,
-      lockX: 400, lockY: -165,
-    });
-    this.buildTerritoryVisual('meadow', tex.islandMeadow, tex.bridgeFloating, tex.fogLock, tex.lockMarker, {
-      islandX: -525, islandY: -200, islandW: 415,
-      bridgeX: -335, bridgeY: -120, bridgeW: 215, flipBridge: true,
-      lockX: -400, lockY: -162,
-    });
+    // 4. Hai Đảo Mở Rộng đối xứng + Cầu Đá Bay + Sương Khóa + Bia Phong Ấn
+    this.buildTerritory('sanctuary', tex.islandSanctuary, tex.bridgeFloating, tex.fogLock, tex.lockMarker, false);
+    this.buildTerritory('meadow', tex.islandMeadow, tex.bridgeFloating, tex.fogLock, tex.lockMarker, true);
 
-    // 5. Lớp nước động (water_stream khớp lòng suối khô trên cầu -> chảy qua gầm cầu -> water_waterfall; gỡ water_splash tĩnh)
+    // 5. Lớp nước động (water_stream + water_waterfall gắn WaterFlowFilter + mist particles)
     if (tex.waterStream) {
+      const c = new Container();
       const ws = new Sprite(tex.waterStream);
       ws.anchor.set(0.5, 0.5);
-      ws.scale.set(162 / Math.max(1, tex.waterStream.width));
-      ws.position.set(96, -8);
-      ws.rotation = 0.42;
-      ws.alpha = 0.92;
+      ws.alpha = 0.94;
       ws.filters = [this.waterFilter];
-      this.waterStreamSprite = ws;
-      this.waterLayer.addChild(ws);
+      c.addChild(ws);
+      this.waterLayer.addChild(c);
+      this.registerEditable('water_stream', c, 162 / Math.max(1, tex.waterStream.width));
     }
     if (tex.waterWaterfall) {
+      const c = new Container();
       const wf = new Sprite(tex.waterWaterfall);
       wf.anchor.set(0.5, 0.08);
-      wf.scale.set(116 / Math.max(1, tex.waterWaterfall.width));
-      wf.position.set(-28, 122);
-      wf.alpha = 0.94;
+      wf.alpha = 0.95;
       wf.filters = [this.waterFilter];
-      this.waterFallSprite = wf;
-      this.waterLayer.addChild(wf);
+      c.addChild(wf);
+      this.waterLayer.addChild(c);
+      this.registerEditable('water_waterfall', c, 116 / Math.max(1, tex.waterWaterfall.width));
     }
-    // Khởi tạo hệ thống Particle sương/bọt trắng mờ ở chân thác (thay thế water_splash tĩnh)
     this.waterfallMist = Array.from({ length: 24 }, (_, i) => ({
-      x: -24 + rand(-28, 28),
-      y: 268 + rand(-10, 12),
-      vx: rand(-26, 26),
-      vy: rand(-24, -8),
-      r: i % 3 === 0 ? rand(2.5, 4.5) : rand(10, 22),
-      age: Math.random() * 1.6,
-      max: rand(1.1, 1.9),
-      isDrop: i % 3 === 0,
+      x: -26 + rand(-26, 26), y: 266 + rand(-8, 10),
+      vx: rand(-26, 26), vy: rand(-24, -8),
+      r: i % 3 === 0 ? rand(2.5, 4.2) : rand(10, 22),
+      age: Math.random() * 1.6, max: rand(1.1, 1.9), isDrop: i % 3 === 0,
     }));
 
-    // 6. Lớp Y-Sort: 5 Kỳ Quan Nguyên Tố + Cổng Thế Giới + Đài Lai Tạo + Cây & Tiểu Cảnh
-    const placeBuilding = (t: Texture | null, x: number, y: number, targetW: number, onTap?: () => void, label?: string) => {
-      if (!t) return null;
+    // 6. Lớp Y-Sort: 5 Kỳ Quan (đủ cả Côn Luân Ngọc Đình) + Đài Lai Tạo + Cổng Thế Giới + Cây/Đá không trùng lặp
+    const placeGrounded = (
+      id: string,
+      t: Texture | null,
+      targetW: number,
+      shadowRx: number,
+      shadowRy: number,
+      opts?: { onGameClick?: () => void; burstCol?: number },
+    ) => {
+      if (!t) return;
       const c = new Container();
+      // Bóng tiếp xúc màu rêu đậm dính chặt xuống thảm cỏ
+      const sh = new Graphics();
+      sh.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x1b331c, alpha: 0.34 });
+      sh.ellipse(0, 2, shadowRx * 0.68, shadowRy * 0.65).fill({ color: 0x122413, alpha: 0.25 });
       const s = new Sprite(t);
       s.anchor.set(0.5, 0.88);
-      s.scale.set(targetW / Math.max(1, t.width));
-      c.addChild(s);
-      c.position.set(x, y);
-      c.zIndex = y;
-      if (onTap) {
-        c.eventMode = 'static';
-        c.cursor = 'pointer';
-        c.on('pointertap', onTap);
-      }
-      if (label) {
-        const lbl = new Text({
-          text: label,
-          style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 11, fontWeight: '800', fill: 0xfff6d6, stroke: { color: 0x2d1b0c, width: 3 } },
-        });
-        lbl.anchor.set(0.5);
-        lbl.position.set(0, -s.height * 0.92);
-        lbl.alpha = 0.92;
-        c.addChild(lbl);
-      }
+      const baseSc = targetW / Math.max(1, t.width);
+      s.scale.set(baseSc);
+      const tip = this.createAntiqueTooltip(this.layoutMap[id]?.label ?? id);
+      tip.position.set(0, -s.height * 0.94);
+      c.addChild(sh, s, tip);
       this.objects.addChild(c);
-      return c;
+      this.registerEditable(id, c, 1, { ...opts, hoverTip: tip });
     };
 
-    // 5 Kỳ Quan Nguyên Tố (cân đối: dời Thổ khỏi cầu đá sang bãi cỏ trên-phải, lùi Thủy lên sát rìa cỏ trên)
-    placeBuilding(tex.wonderMetal, -172, -112, 114);
-    placeBuilding(tex.wonderWood, -242, 54, 122);
-    placeBuilding(tex.wonderWater, 135, -124, 112);
-    placeBuilding(tex.wonderFire, 262, 34, 118);
-    placeBuilding(tex.wonderEarth, 228, -52, 116);
+    placeGrounded('wonder_metal', tex.wonderMetal, 114, 46, 16, { burstCol: 0xffe082 });
+    placeGrounded('wonder_wood', tex.wonderWood, 122, 50, 17, { burstCol: 0xffa6d0 });
+    placeGrounded('wonder_water', tex.wonderWater, 112, 46, 16, { burstCol: 0x70e5ff });
+    placeGrounded('wonder_fire', tex.wonderFire, 118, 48, 17, { burstCol: 0xff7a2a });
+    placeGrounded('wonder_earth', tex.wonderEarth, 118, 48, 17, { burstCol: 0xf0be54 });
+    placeGrounded('breeding_altar', tex.breedingAltar, 148, 62, 22, { onGameClick: () => this.cb.onBreedingAltar(), burstCol: 0xffe48a });
 
-    // Đài Lai Tạo: thu nhỏ ~15% (148px) ngồi gọn trong lòng Bệ Rồng trái, không che 4 tượng rồng vàng
-    placeBuilding(tex.breedingAltar, -322, -62, 148, () => this.cb.onBreedingAltar(), 'Đài Lai Tạo');
-
-    // Cổng Thế Giới Rồng: dời ra chính giữa rìa trên của đảo (khu tàn tích cổng đá cũ) tạo bố cục đối xứng
+    // Cổng Thế Giới che hoàn toàn tàn tích cổng đá giữa rìa trên + vòng xoáy PortalVortexFilter trong vòm rỗng
     if (tex.worldGate) {
       const gateC = new Container();
-      gateC.position.set(16, -150);
-      gateC.zIndex = -150;
-
+      const sh = new Graphics();
+      sh.ellipse(0, 4, 78, 22).fill({ color: 0x1b331c, alpha: 0.34 });
       this.portalPlane.clear();
-      this.portalPlane.ellipse(0, -64, 32, 46).fill({ color: 0xffffff, alpha: 1 });
+      this.portalPlane.ellipse(0, -76, 38, 54).fill({ color: 0xffffff, alpha: 1 });
       this.portalPlane.filters = [this.portalFilter];
       this.portalPlane.blendMode = 'add';
-      this.portalPlane.alpha = 0.88;
-
+      this.portalPlane.alpha = 0.9;
       const gateSp = new Sprite(tex.worldGate);
       gateSp.anchor.set(0.5, 0.88);
-      gateSp.scale.set(168 / Math.max(1, tex.worldGate.width));
-
-      gateC.addChild(this.portalPlane, gateSp, this.portalGlowG);
-      gateC.eventMode = 'static';
-      gateC.cursor = 'pointer';
+      gateSp.scale.set(198 / Math.max(1, tex.worldGate.width));
+      const tip = this.createAntiqueTooltip(this.layoutMap.world_gate.label);
+      tip.position.set(0, -gateSp.height * 0.94);
+      gateC.addChild(sh, this.portalPlane, gateSp, tip);
+      this.objects.addChild(gateC);
+      this.registerEditable('world_gate', gateC, 1, { onGameClick: () => this.cb.onPortal(), burstCol: 0x8be2ff, hoverTip: tip });
       gateC.on('pointerover', () => { this.portalHovered = true; });
       gateC.on('pointerout', () => { this.portalHovered = false; });
-      gateC.on('pointertap', () => this.cb.onPortal());
-      this.objects.addChild(gateC);
     }
 
-    // Cây & tiểu cảnh đung đưa nhẹ theo gió (Y-sorted)
-    const props: { t: Texture | null; x: number; y: number; w: number; sway: number; lantern?: boolean }[] = [
-      { t: tex.propSakura, x: -385, y: 12, w: 132, sway: 0.028 },
-      { t: tex.propSakura, x: 370, y: -22, w: 118, sway: 0.025 },
-      { t: tex.propTreeGreen, x: -85, y: -158, w: 112, sway: 0.022 },
-      { t: tex.propTreeGreen, x: 185, y: 122, w: 122, sway: 0.024 },
-      { t: tex.propRockRune, x: -135, y: 128, w: 84, sway: 0 },
-      { t: tex.propRockRune, x: 182, y: -132, w: 78, sway: 0 },
-      { t: tex.propLantern, x: -200, y: -16, w: 46, sway: 0.015, lantern: true },
-      { t: tex.propLantern, x: 196, y: -44, w: 46, sway: 0.015, lantern: true },
-    ];
-    for (const p of props) {
-      if (!p.t) continue;
-      const s = new Sprite(p.t);
-      s.anchor.set(0.5, 0.9);
-      s.scale.set(p.w / Math.max(1, p.t.width));
-      s.position.set(p.x, p.y);
-      s.zIndex = p.y;
-      this.objects.addChild(s);
-      if (p.sway > 0) this.swayProps.push({ s, baseRot: 0, phase: rand(0, Math.PI * 2), amp: p.sway });
-      if (p.lantern) this.lanternGlows.push({ x: p.x, y: p.y - 44, ph: rand(0, Math.PI * 2) });
-    }
+    // Chỉ giữ các cụm cây/đá ở góc rìa trống (không đè wonder_wood và không đè wonder_fire)
+    placeGrounded('prop_sakura_left', tex.propSakura, 128, 44, 15, { burstCol: 0xffb8d4 });
+    placeGrounded('prop_tree_top', tex.propTreeGreen, 112, 38, 13, { burstCol: 0x8eff9c });
+    placeGrounded('prop_rock_bottom', tex.propRockRune, 80, 34, 12, { burstCol: 0x9ef0ff });
+    placeGrounded('prop_lantern_left', tex.propLantern, 44, 16, 6, { burstCol: 0xffe48a });
+    placeGrounded('prop_lantern_right', tex.propLantern, 44, 16, 6, { burstCol: 0xffe48a });
 
     this.layout();
   }
 
-  private buildTerritoryVisual(
+  private buildTerritory(
     id: TerritoryId,
     islTex: Texture | null,
     bridgeTex: Texture | null,
     fogTex: Texture | null,
     lockTex: Texture | null,
-    cfg: { islandX: number; islandY: number; islandW: number; bridgeX: number; bridgeY: number; bridgeW: number; flipBridge: boolean; lockX: number; lockY: number },
+    flipBridge: boolean,
   ) {
     if (!islTex || !bridgeTex || !fogTex || !lockTex) return;
-    const bridge = new Sprite(bridgeTex);
-    bridge.anchor.set(0.5, 0.5);
-    const bsc = cfg.bridgeW / Math.max(1, bridgeTex.width);
-    bridge.scale.set(cfg.flipBridge ? -bsc : bsc, bsc);
-    bridge.position.set(cfg.bridgeX, cfg.bridgeY);
+    const bridgeC = new Container();
+    const bSp = new Sprite(bridgeTex);
+    bSp.anchor.set(0.5, 0.5);
+    bridgeC.addChild(bSp);
 
-    const island = new Sprite(islTex);
-    island.anchor.set(0.5, 0.5);
-    island.scale.set(cfg.islandW / Math.max(1, islTex.width));
-    island.position.set(cfg.islandX, cfg.islandY);
+    const islC = new Container();
+    const iSp = new Sprite(islTex);
+    iSp.anchor.set(0.5, 0.5);
+    islC.addChild(iSp);
 
     const fog = new Sprite(fogTex);
     fog.anchor.set(0.5, 0.5);
-    fog.scale.set((cfg.islandW * 1.28) / Math.max(1, fogTex.width));
-    fog.position.set(cfg.islandX, cfg.islandY - 10);
+    fog.scale.set(520 / Math.max(1, fogTex.width));
 
-    const lock = new Sprite(lockTex);
-    lock.anchor.set(0.5, 0.85);
-    lock.scale.set(84 / Math.max(1, lockTex.width));
-    lock.position.set(cfg.lockX, cfg.lockY);
-    lock.eventMode = 'static';
-    lock.cursor = 'pointer';
-    lock.on('pointertap', () => this.cb.onTerritoryLock(id));
+    const lockC = new Container();
+    const lSp = new Sprite(lockTex);
+    lSp.anchor.set(0.5, 0.85);
+    const lockTip = this.createAntiqueTooltip(id === 'sanctuary' ? 'Mở Đảo Thánh Điện' : 'Mở Đảo Bốn Mùa');
+    lockTip.position.set(0, -lSp.height * (88 / Math.max(1, lockTex.width)) - 10);
+    lockC.addChild(lSp, lockTip);
 
     const burstG = new Graphics();
     burstG.blendMode = 'add';
-    burstG.position.set(cfg.lockX, cfg.lockY - 30);
 
-    this.subIslandsLayer.addChild(bridge, island, fog, lock, burstG);
-    const unlocked = this.unlockedState[id];
-    this.territories[id] = { id, island, bridge, fog, lock, unlockK: unlocked ? 1 : 0, burstG, burstT: 0 };
+    this.subIslandsLayer.addChild(bridgeC, islC, fog, lockC, burstG);
+
+    this.registerEditable(`bridge_${id}`, bridgeC, 215 / Math.max(1, bridgeTex.width), { flipX: flipBridge });
+    this.registerEditable(`territory_${id}`, islC, 410 / Math.max(1, islTex.width));
+    this.registerEditable(`lock_${id}`, lockC, 88 / Math.max(1, lockTex.width), {
+      onGameClick: () => this.cb.onTerritoryLock(id),
+      burstCol: 0xffe48a,
+      hoverTip: lockTip,
+    });
+
+    this.territories[id] = {
+      id, island: islC, bridge: bridgeC, fog, lock: lockC,
+      unlockK: this.unlockedState[id] ? 1 : 0, burstG, burstT: 0,
+    };
   }
 
   private buildStarfield() {
     const w = this.app.screen.width || 1280, h = this.app.screen.height || 720;
     let seed = 19;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    this.twinkleStars = Array.from({ length: 160 }, () => ({
+    this.twinkleStars = Array.from({ length: 150 }, () => ({
       x: rnd() * w, y: rnd() * h * 0.72,
-      r: 0.7 + rnd() * 1.6, ph: rnd() * Math.PI * 2, sp: 1.5 + rnd() * 3.0,
+      r: 0.7 + rnd() * 1.5, ph: rnd() * Math.PI * 2, sp: 1.5 + rnd() * 3.0,
       col: rnd() > 0.7 ? 0xffe6b0 : rnd() > 0.4 ? 0xbfe4ff : 0xffffff,
     }));
   }
@@ -1056,14 +1180,45 @@ export class IslandEngine {
     this.rain = Array.from({ length: 130 }, () => ({ x: Math.random() * w, y: Math.random() * h, v: rand(680, 960) }));
   }
 
-  // -------------------------------------------------------------- Input (Drag dragon / Pan / Zoom / Water Click)
+  private avoidObstacles(x: number, y: number): { x: number; y: number } {
+    let rx = x, ry = y;
+    for (const entry of Object.values(this.layoutMap)) {
+      if (!entry.obstacleRadius) continue;
+      const dx = rx - entry.x, dy = ry - entry.y;
+      const d = Math.hypot(dx, dy);
+      if (d < entry.obstacleRadius) {
+        const nx = d > 0.01 ? dx / d : 0;
+        const ny = d > 0.01 ? dy / d : 1;
+        rx = entry.x + nx * entry.obstacleRadius;
+        ry = entry.y + ny * entry.obstacleRadius;
+      }
+    }
+    for (const o of STATIC_OBSTACLES) {
+      const dx = rx - o.x, dy = ry - o.y;
+      const d = Math.hypot(dx, dy);
+      if (d < o.r) {
+        const nx = d > 0.01 ? dx / d : 0;
+        const ny = d > 0.01 ? dy / d : 1;
+        rx = o.x + nx * o.r;
+        ry = o.y + ny * o.r;
+      }
+    }
+    return clampToWalkable(rx, ry);
+  }
+
+  // -------------------------------------------------------------- Input
   private onWheel(e: WheelEvent) {
     e.preventDefault();
-    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 0.48, 1.9);
+    if (this.layoutEditMode && this.selectedLayoutId) {
+      this.nudgeSelectedScale(e.deltaY > 0 ? -0.05 : 0.05);
+      return;
+    }
+    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 0.56, 1.85);
     if (this.followUid) this.followUid = null;
   }
 
-  private onDown(a: Actor, gx: number, gy: number) {
+  private onDownDragon(a: Actor, gx: number, gy: number) {
+    if (this.layoutEditMode) return;
     this.panning = null;
     const p = this.objects.toLocal({ x: gx, y: gy });
     this.drag = { a, ox: a.x - p.x, oy: a.y - p.y, sx: gx, sy: gy, moved: false };
@@ -1074,6 +1229,21 @@ export class IslandEngine {
     this.par.tx = gx / Math.max(1, w) - 0.5;
     this.par.ty = gy / Math.max(1, h) - 0.5;
 
+    if (this.layoutDrag && this.layoutEditMode) {
+      const node = this.editableNodes.get(this.layoutDrag.id);
+      const entry = this.layoutMap[this.layoutDrag.id];
+      if (node && entry) {
+        const parent = node.target.parent ?? this.island;
+        const lp = parent.toLocal({ x: gx, y: gy });
+        entry.x = Math.round(lp.x + this.layoutDrag.ox);
+        entry.y = Math.round(lp.y + this.layoutDrag.oy);
+        entry.zIndex = entry.y;
+        this.applyNodeLayout(this.layoutDrag.id);
+        this.persistLayout();
+      }
+      return;
+    }
+
     if (this.panning) {
       const dx = gx - this.panning.sx, dy = gy - this.panning.sy;
       if (!this.panning.moved && Math.hypot(dx, dy) > 5) {
@@ -1082,30 +1252,39 @@ export class IslandEngine {
         this.app.canvas.style.cursor = 'grabbing';
       }
       if (this.panning.moved) {
-        this.panX = clamp(this.panning.ox + dx, -660, 660);
-        this.panY = clamp(this.panning.oy + dy, -380, 380);
+        // Siết chặt panBounds để đảo không bao giờ trôi tuột ra ngoài màn hình
+        const maxPanX = 360 * Math.max(0.8, this.camZoom);
+        const maxPanY = 210 * Math.max(0.8, this.camZoom);
+        this.panX = clamp(this.panning.ox + dx, -maxPanX, maxPanX);
+        this.panY = clamp(this.panning.oy + dy, -maxPanY, maxPanY);
       }
       return;
     }
+
     const d = this.drag;
     if (!d) return;
     if (!d.moved && Math.hypot(gx - d.sx, gy - d.sy) < 6) return;
     if (!d.moved) { d.moved = true; d.a.held = true; d.a.pending = null; this.app.canvas.style.cursor = 'grabbing'; }
     const p = this.objects.toLocal({ x: gx, y: gy });
-    const c = clampIsland(p.x + d.ox, p.y + d.oy, 0.9);
+    const c = this.avoidObstacles(p.x + d.ox, p.y + d.oy);
     d.a.x = c.x; d.a.y = c.y;
   }
 
   private onUp() {
+    if (this.layoutDrag) {
+      this.layoutDrag = null;
+      return;
+    }
     if (this.panning) {
       const { moved, sx, sy } = this.panning;
       this.panning = null;
       this.app.canvas.style.cursor = '';
-      if (!moved) {
+      if (!moved && !this.layoutEditMode) {
         this.setSelected(null);
         this.cb.onSelect(null);
         const lp = this.objects.toLocal({ x: sx, y: sy });
-        if (Math.hypot((lp.x - 65) / 110, (lp.y - 48) / 95) <= 1 || Math.hypot((lp.x + 25) / 70, (lp.y - 190) / 110) <= 1) {
+        const ws = this.layoutMap.water_stream;
+        if (Math.hypot((lp.x - ws.x) / 90, (lp.y - ws.y) / 85) <= 1) {
           this.waterSplashes.push({ x: lp.x, y: lp.y, age: 0, max: 1.1 });
         }
       }
@@ -1126,7 +1305,7 @@ export class IslandEngine {
     }
   }
 
-  // -------------------------------------------------------------- Main 60 FPS Loop
+  // -------------------------------------------------------------- 60 FPS Main Loop
   private update(dt: number) {
     this.t += dt;
     const w = this.app.screen.width, h = this.app.screen.height;
@@ -1138,11 +1317,8 @@ export class IslandEngine {
     this.genesisK = lerp(this.genesisK, this.genesis ? 1 : 0, 1 - Math.exp(-dt * 1.1));
     const gk = this.genesisK;
 
-    // 1. Nền bầu trời ban ngày mặc định; chuyển Ngân Hà khi hội đủ 5 Long Đế
     this.astralOverlay.clear();
-    if (gk > 0.01) {
-      this.astralOverlay.rect(0, 0, w, h).fill({ color: 0x0b0528, alpha: 0.78 * gk });
-    }
+    if (gk > 0.01) this.astralOverlay.rect(0, 0, w, h).fill({ color: 0x0b0528, alpha: 0.78 * gk });
     this.starfieldG.clear();
     const starAlpha = Math.max(gk, this.nightK * 0.75);
     if (starAlpha > 0.02) {
@@ -1155,11 +1331,11 @@ export class IslandEngine {
     this.overlay.clear();
     if (ovA > 0.01) this.overlay.rect(0, 0, w, h).fill({ color: this.stormK > 0.2 ? 0x1b2434 : 0x0d1542, alpha: ovA });
 
-    // 2. Parallax clouds
+    // Parallax clouds
     this.par.x = lerp(this.par.x, this.par.tx, 1 - Math.exp(-dt * 3));
     this.par.y = lerp(this.par.y, this.par.ty, 1 - Math.exp(-dt * 3));
-    this.cloudBack.x = -this.par.x * 24; this.cloudBack.y = -this.par.y * 10;
-    this.cloudFront.x = -this.par.x * 65; this.cloudFront.y = -this.par.y * 24;
+    this.cloudBack.x = -this.par.x * 22; this.cloudBack.y = -this.par.y * 9;
+    this.cloudFront.x = -this.par.x * 58; this.cloudFront.y = -this.par.y * 22;
     const cloudTint = lerpColor(lerpColor(0xffffff, 0x99a8d8, this.nightK), 0x828c9c, this.stormK);
     for (const c of this.clouds) {
       c.s.x += c.speed * (1 + this.stormK * 0.7) * dt;
@@ -1167,64 +1343,77 @@ export class IslandEngine {
       if (c.s.x > w + 280) c.s.x = -280;
     }
 
-    // 3. Camera Pan / Zoom / Follow & Nhịp bồng bềnh ±3px của Đảo Mây (thấy rõ mây mù & Bia Phong Ấn 2 bên)
+    // Camera & gentle ±2.5px island levitation (khóa chân đế công trình dính chặt vào đảo)
     const baseS = Math.min(w / 1320, h / 820);
-    const followActor = this.followUid ? this.actors.get(this.followUid) : null;
-    this.camZoom = lerp(this.camZoom, followActor ? 1.38 : this.userZoom, 1 - Math.exp(-dt * 5));
+    const followActor = this.followUid && !this.layoutEditMode ? this.actors.get(this.followUid) : null;
+    this.camZoom = lerp(this.camZoom, followActor ? 1.36 : this.userZoom, 1 - Math.exp(-dt * 5));
     const s = baseS * this.camZoom;
     this.world.scale.set(s);
+    const maxPanX = 360 * Math.max(0.8, this.camZoom);
+    const maxPanY = 210 * Math.max(0.8, this.camZoom);
+    this.panX = clamp(this.panX, -maxPanX, maxPanX);
+    this.panY = clamp(this.panY, -maxPanY, maxPanY);
     const targetOffX = followActor ? -followActor.x * s : this.panX;
     const targetOffY = followActor ? -(followActor.y - followActor.z * 0.45) * s : this.panY;
     this.camOffX = lerp(this.camOffX, targetOffX, 1 - Math.exp(-dt * 5));
     this.camOffY = lerp(this.camOffY, targetOffY, 1 - Math.exp(-dt * 5));
-    this.world.x = w / 2 + this.camOffX - this.par.x * 12;
-    this.world.y = h * 0.54 + this.camOffY - this.par.y * 7;
-    this.island.y = Math.sin(this.t * 0.9) * 3; // bồng bềnh ±3px
+    this.world.x = w / 2 + this.camOffX - this.par.x * 10;
+    this.world.y = h * 0.54 + this.camOffY - this.par.y * 6;
+    this.island.y = Math.sin(this.t * 0.85) * 2.5;
 
-    // 4. Cập nhật 2 Đảo Mở Rộng & hiệu ứng vỡ khóa / tan mây
-    (['sanctuary', 'meadow'] as TerritoryId[]).forEach((id, idx) => {
+    // Juicy 180ms elastic bounce trên các công trình khi hover / click
+    for (const node of this.editableNodes.values()) {
+      if (node.bounceT > 0) {
+        node.bounceT += dt / 0.18;
+        const entry = this.layoutMap[node.id];
+        if (entry) {
+          const mul = node.bounceT >= 1 ? 1 : juicySpringScale(node.bounceT);
+          const sc = node.baseScale * entry.scale * mul;
+          node.target.scale.set(node.flipX ? -sc : sc, sc);
+        }
+        if (node.bounceT >= 1) node.bounceT = 0;
+      }
+    }
+
+    // 2 Đảo phụ & hiệu ứng khóa/mở khóa
+    (['sanctuary', 'meadow'] as TerritoryId[]).forEach((id) => {
       const tv = this.territories[id];
       if (!tv) return;
       const target = this.unlockedState[id] ? 1 : 0;
       tv.unlockK = lerp(tv.unlockK, target, 1 - Math.exp(-dt * 2.2));
       const uk = tv.unlockK;
-      const bob = Math.sin(this.t * 0.85 + idx * 1.9) * 3.5;
-      tv.island.y = (id === 'sanctuary' ? -205 : -200) + bob;
-      tv.fog.y = tv.island.y - 10;
-      tv.fog.alpha = Math.max(0, (1 - uk) * 0.92);
+      const islEntry = this.layoutMap[`territory_${id}`];
+      const lockEntry = this.layoutMap[`lock_${id}`];
+      tv.fog.position.set(islEntry.x, islEntry.y - 10);
+      tv.fog.alpha = Math.max(0, (1 - uk) * 0.9);
       tv.fog.visible = tv.fog.alpha > 0.02;
       tv.lock.alpha = Math.max(0, 1 - uk * 1.4);
-      tv.lock.visible = tv.lock.alpha > 0.02;
-      tv.lock.scale.set((84 / Math.max(1, tv.lock.texture.width)) * (1 + Math.sin(this.t * 2.5 + idx) * 0.035));
-      tv.bridge.alpha = 0.42 + uk * 0.58;
-      tv.island.tint = lerpColor(0x98a4b8, 0xffffff, uk);
+      tv.lock.visible = this.layoutEditMode || tv.lock.alpha > 0.02;
+      tv.bridge.alpha = 0.45 + uk * 0.55;
+      tv.burstG.position.set(lockEntry.x, lockEntry.y - 30);
       tv.burstG.clear();
       if (tv.burstT > 0) {
         tv.burstT = Math.max(0, tv.burstT - dt * 1.1);
         const p = 1 - tv.burstT;
         tv.burstG.circle(0, 0, 24 + p * 165).stroke({ width: 5 * tv.burstT, color: 0xffe48a, alpha: tv.burstT });
-        tv.burstG.circle(0, 0, 16 + p * 110).fill({ color: 0x9ef0ff, alpha: tv.burstT * 0.3 });
       }
     });
 
-    // 5. Lớp nước động & Particle sương/bọt trắng mờ ở chân thác + Portal Vortex
+    // Nước chảy + Portal Vortex
     this.waterFilter.time = this.t;
     this.waterFilter.astral = gk;
     this.waterFilter.setReflectTintHex(gk > 0.3 ? 0x9e82ff : this.nightK > 0.4 ? 0x9cc8ff : 0xffe8a6);
-    this.drawWaterFoamAndLanterns(dt);
-
     this.portalHoverK = lerp(this.portalHoverK, this.portalHovered ? 1 : 0, 1 - Math.exp(-dt * 9));
     this.portalFilter.time = this.t;
     this.portalFilter.swirl = lerp(3.8, 5.8, this.portalHoverK);
-    this.portalFilter.intensity = (0.75 + gk * 0.3) * (1 + this.portalHoverK * 0.35);
+    this.portalFilter.intensity = (0.8 + gk * 0.28) * (1 + this.portalHoverK * 0.35);
 
-    // 6. Cây đung đưa theo gió
-    const windMul = 1 + this.stormK * 1.4;
-    for (const p of this.swayProps) {
-      p.s.rotation = p.baseRot + Math.sin(this.t * 1.5 * windMul + p.phase) * p.amp * windMul;
-    }
+    this.drawWaterfallMist(dt);
+    this.drawWonderElementalParticles(dt);
+    this.drawAtmosphere(dt);
+    this.drawEditorHighlight();
 
-    // 7. Đàn rồng (hành vi + tách khoảng cách không chồng nhau)
+    // Đàn rồng (khóa trong lõi thảm cỏ & né vật cản động)
     const envTint = gk > 0.35 ? lerpColor(0xffffff, 0xd8e4ff, gk) : this.nightK > 0.3 ? lerpColor(0xffffff, 0xbecbf0, this.nightK) : 0xffffff;
     if (this.mainIslandSprite) this.mainIslandSprite.tint = envTint;
 
@@ -1232,7 +1421,7 @@ export class IslandEngine {
     for (const a of actorList) {
       a.update(dt, this.weather);
       if (!a.held) {
-        const safe = avoidObstacles(a.x, a.y);
+        const safe = this.avoidObstacles(a.x, a.y);
         a.x = lerp(a.x, safe.x, 1 - Math.exp(-dt * 10));
         a.y = lerp(a.y, safe.y, 1 - Math.exp(-dt * 10));
       }
@@ -1242,12 +1431,12 @@ export class IslandEngine {
         const A = actorList[i], B = actorList[j];
         if (A.held || B.held) continue;
         const dx = A.x - B.x, dy = A.y - B.y, d = Math.hypot(dx, dy);
-        if (d < MIN_SEPARATION) {
+        if (d < 92) {
           const nx = d > 0.01 ? dx / d : Math.cos(i * 1.7 + j);
           const ny = d > 0.01 ? dy / d : Math.sin(i * 1.7 + j);
-          const push = (MIN_SEPARATION - d) * 2.2 * dt;
-          const pA = clampIsland(A.x + nx * push * 0.5, A.y + ny * push * 0.5, 0.88);
-          const pB = clampIsland(B.x - nx * push * 0.5, B.y - ny * push * 0.5, 0.88);
+          const push = (92 - d) * 2.2 * dt;
+          const pA = this.avoidObstacles(A.x + nx * push * 0.5, A.y + ny * push * 0.5);
+          const pB = this.avoidObstacles(B.x - nx * push * 0.5, B.y - ny * push * 0.5);
           A.x = pA.x; A.y = pA.y; B.x = pB.x; B.y = pB.y;
         }
       }
@@ -1259,27 +1448,25 @@ export class IslandEngine {
     this.updateLinks();
     this.updateProduction(dt);
     this.updateFloatingEssences(dt);
-    this.updateFloatingLabels(dt);
   }
 
-  private drawWaterFoamAndLanterns(dt: number) {
+  private drawWaterfallMist(dt: number) {
     const g = this.streamFxG;
     g.clear();
-    const t = this.t;
-    // Vệt bọt trắng mềm dọc thác đổ xuống vách đá
+    const wf = this.layoutMap.water_waterfall;
+    const wx = wf?.x ?? -28, wy = wf?.y ?? 122;
     for (let i = 0; i < 8; i++) {
-      const ph = (t * 0.85 + i / 8) % 1;
-      const x = -48 + (i % 4) * 14 + Math.sin(t * 2.2 + i) * 3;
-      const y = 132 + ph * 135;
+      const ph = (this.t * 0.9 + i / 8) % 1;
+      const x = wx - 18 + (i % 4) * 12 + Math.sin(this.t * 2.4 + i) * 3;
+      const y = wy + 12 + ph * 130;
       g.moveTo(x, y).lineTo(x + 2, y + 14).stroke({ width: 2.2, color: 0xf4fcff, alpha: Math.sin(ph * Math.PI) * 0.45, cap: 'round' });
     }
-    // Particle sương/bọt trắng mờ bay tản ra và tan dần (alpha -> 0) ở chân thác
     for (const m of this.waterfallMist) {
       m.age += dt;
       if (m.age >= m.max) {
         m.age = 0;
-        m.x = -26 + rand(-26, 26);
-        m.y = 266 + rand(-8, 10);
+        m.x = wx + rand(-26, 26);
+        m.y = wy + 142 + rand(-8, 10);
         m.vx = rand(-28, 28);
         m.vy = m.isDrop ? rand(-34, -14) : rand(-22, -6);
       }
@@ -1292,27 +1479,111 @@ export class IslandEngine {
         g.circle(m.x, m.y, m.r * (1 - u * 0.35)).fill({ color: 0xffffff, alpha: fade * 0.65 });
       } else {
         const rad = m.r * (0.75 + u * 0.95);
-        g.ellipse(m.x, m.y, rad * 1.35, rad * 0.78).fill({ color: 0xf2fbff, alpha: fade * 0.26 });
+        g.ellipse(m.x, m.y, rad * 1.35, rad * 0.78).fill({ color: 0xf2fbff, alpha: fade * 0.25 });
       }
     }
-    // Ánh sáng ấm từ lồng đèn & hào quang dịu 5 Kỳ Quan
-    const ag = this.ambientGlowG;
-    ag.clear();
-    const glowBoost = 1 + this.nightK * 0.9 + this.genesisK * 0.6;
-    for (const l of this.lanternGlows) {
-      const p = 0.78 + Math.sin(t * 3.1 + l.ph) * 0.22;
-      ag.circle(l.x, l.y, 26 * p).fill({ color: 0xffd26a, alpha: 0.16 * glowBoost * p });
-      ag.circle(l.x, l.y, 10 * p).fill({ color: 0xfff6c8, alpha: 0.32 * glowBoost * p });
+  }
+
+  /** 5 hệ Particle nguyên tố đặc trưng quanh từng Kỳ Quan + ánh lồng đèn + tia sao bung khi click */
+  private drawWonderElementalParticles(dt: number) {
+    const g = this.wonderFxG;
+    g.clear();
+    const t = this.t;
+    const boost = 1 + this.nightK * 0.7 + this.genesisK * 0.5;
+
+    // 1. Hỏa Đỉnh: tàn lửa đỏ cam bay lên
+    const wf = this.layoutMap.wonder_fire;
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.48 + i / 6) % 1;
+      const px = wf.x + Math.sin(t * 2.6 + i * 2.1) * 24;
+      const py = wf.y - 26 - ph * 78;
+      g.circle(px, py, 2.6 * (1 - ph * 0.5)).fill({ color: i % 2 ? 0xff7a22 : 0xffd24a, alpha: Math.sin(ph * Math.PI) * 0.85 * boost });
     }
-    for (const z of ZONES) {
-      const col = ELEMENT_INFO[z.el].color;
-      for (let i = 0; i < 4; i++) {
-        const ph = (t * 0.28 + i * 0.25 + z.x * 0.01) % 1;
-        const px = z.x + Math.sin(t * 1.4 + i * 2.1) * 28;
-        const py = z.y - ph * 58;
-        ag.circle(px, py, 2.2).fill({ color: i % 2 ? 0xffffff : col, alpha: Math.sin(ph * Math.PI) * 0.55 * glowBoost });
+    // 2. Tiên Đào: cánh hoa anh đào rơi nhẹ
+    const ww = this.layoutMap.wonder_wood;
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.28 + i / 6) % 1;
+      const px = ww.x - 22 + ph * 48 + Math.sin(t * 1.8 + i) * 14;
+      const py = ww.y - 88 + ph * 82;
+      g.ellipse(px, py, 3.6, 2.0).fill({ color: 0xffb8d8, alpha: Math.sin(ph * Math.PI) * 0.8 });
+    }
+    // 3. Nguyệt Châu: giọt sáng lam lơ lửng
+    const wa = this.layoutMap.wonder_water;
+    for (let i = 0; i < 6; i++) {
+      const ang = t * 1.2 + (i / 6) * Math.PI * 2;
+      const px = wa.x + Math.cos(ang) * 32;
+      const py = wa.y - 54 + Math.sin(ang) * 16 + Math.sin(t * 2 + i) * 6;
+      g.circle(px, py, 2.4).fill({ color: 0x70e5ff, alpha: 0.7 * boost });
+    }
+    // 4. Hỗn Thiên Nghi: tia sáng vàng xoay quanh quả cầu
+    const wm = this.layoutMap.wonder_metal;
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * 0.55 + i / 5) % 1;
+      const px = wm.x + Math.cos(t * 1.6 + i * 1.4) * 28;
+      const py = wm.y - 34 - ph * 64;
+      g.moveTo(px - 4, py).lineTo(px + 4, py).moveTo(px, py - 4).lineTo(px, py + 4)
+        .stroke({ width: 1.4, color: 0xffe48a, alpha: Math.sin(ph * Math.PI) * 0.85 * boost });
+    }
+    // 5. Côn Luân Ngọc Đình: bụi hổ phách ấm áp
+    const we = this.layoutMap.wonder_earth;
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.32 + i / 6) % 1;
+      const px = we.x + Math.sin(t * 1.3 + i * 2.4) * 32;
+      const py = we.y - 18 - ph * 68;
+      g.circle(px, py, 2.8 * (1 - ph * 0.3)).fill({ color: 0xf5c452, alpha: Math.sin(ph * Math.PI) * 0.78 * boost });
+    }
+
+    // Ánh sáng ấm của lồng đèn
+    for (const lid of this.lanternIds) {
+      const le = this.layoutMap[lid];
+      if (!le) continue;
+      const p = 0.8 + Math.sin(t * 3.1 + le.x) * 0.2;
+      g.circle(le.x, le.y - 42, 24 * p).fill({ color: 0xffd26a, alpha: 0.16 * boost * p });
+      g.circle(le.x, le.y - 42, 9 * p).fill({ color: 0xfff6c8, alpha: 0.32 * boost * p });
+    }
+
+    // Tia sao bung khi bấm vào công trình (Juicy click)
+    for (let i = this.starBursts.length - 1; i >= 0; i--) {
+      const b = this.starBursts[i];
+      b.age += dt;
+      if (b.age >= b.max) { this.starBursts.splice(i, 1); continue; }
+      b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 90 * dt;
+      const a = 1 - b.age / b.max;
+      g.circle(b.x, b.y, b.r * a).fill({ color: b.col, alpha: a });
+    }
+  }
+
+  /** Bụi nắng & cánh hoa anh đào bay chéo chậm khắp không gian đảo */
+  private drawAtmosphere(dt: number) {
+    const g = this.atmoFxG;
+    g.clear();
+    const sunnyK = Math.max(0.25, 1 - this.stormK * 0.75);
+    for (const p of this.atmoParticles) {
+      p.x += (p.vx + Math.sin(this.t * 1.1 + p.ph) * 6) * dt;
+      p.y += p.vy * dt;
+      if (p.x > 540 || p.y > 240 || p.y < -280) {
+        p.x = p.kind === 'petal' ? rand(-540, 220) : rand(-480, 480);
+        p.y = p.kind === 'petal' ? rand(-260, -80) : rand(-180, 180);
+      }
+      const blink = 0.45 + 0.55 * Math.sin(this.t * 2.2 + p.ph);
+      if (p.kind === 'petal') {
+        g.ellipse(p.x, p.y, p.r, p.r * 0.52).fill({ color: 0xffc0da, alpha: 0.65 * sunnyK });
+      } else {
+        g.circle(p.x, p.y, p.r).fill({ color: 0xfff5c0, alpha: 0.42 * blink * sunnyK });
       }
     }
+  }
+
+  private drawEditorHighlight() {
+    const g = this.editorHighlightG;
+    g.clear();
+    if (!this.layoutEditMode || !this.selectedLayoutId) return;
+    const e = this.layoutMap[this.selectedLayoutId];
+    if (!e) return;
+    g.circle(e.x, e.y, 10).fill({ color: 0xffd24a, alpha: 0.9 });
+    g.circle(e.x, e.y, 46 * e.scale).stroke({ width: 2.5, color: 0xffe48a, alpha: 0.95 });
+    g.moveTo(e.x - 16, e.y).lineTo(e.x + 16, e.y).moveTo(e.x, e.y - 16).lineTo(e.x, e.y + 16)
+      .stroke({ width: 2, color: 0xffffff, alpha: 0.95 });
   }
 
   private updateRain(dt: number, w: number, h: number) {
@@ -1409,20 +1680,9 @@ export class IslandEngine {
     }
   }
 
-  private updateFloatingLabels(dt: number) {
-    for (let i = this.floatingLabels.length - 1; i >= 0; i--) {
-      const fl = this.floatingLabels[i];
-      fl.age += dt;
-      if (fl.age >= fl.max) { fl.text.destroy(); this.floatingLabels.splice(i, 1); continue; }
-      const u = fl.age / fl.max;
-      fl.text.alpha = clamp(u / 0.16, 0, 1) * clamp((1 - u) / 0.35, 0, 1);
-      fl.text.y = fl.startY - u * 30;
-    }
-  }
-
   private updateProduction(dt: number) {
     for (const a of this.actors.values()) {
-      if (a.inst.stage === 'baby') continue; // GDD v5.3 Mục 4.3: Baby không sản sinh Tinh Hoa
+      if (a.inst.stage === 'baby') continue;
       let rate = 0.22 * (1 + (a.inst.level - 1) * 0.05) * TIER_INFO[a.sp.tier].essenceMult * (this.genesis ? 1.5 : 1);
       if (a.linked > 0) rate *= 1 + 0.5 * Math.min(2, a.linked);
       const gained = rate * dt;
