@@ -1,97 +1,58 @@
 {
   "wonder_metal": {
     "label": "Hỗn Thiên Nghi (Kim)",
-    "x": 672,
-    "y": 346,
-    "nx": 0.35,
-    "ny": 0.32,
+    "nx": 0.345,
+    "ny": 0.345,
     "nr": 0.048,
     "scale": 1,
-    "zIndex": 346,
-    "obstacleRadius": 92
+    "zIndex": 345
   },
   "wonder_earth": {
     "label": "Côn Luân Ngọc Đình (Thổ)",
-    "x": 826,
-    "y": 302,
-    "nx": 0.43,
-    "ny": 0.28,
+    "nx": 0.435,
+    "ny": 0.285,
     "nr": 0.045,
     "scale": 1,
-    "zIndex": 302,
-    "obstacleRadius": 86
+    "zIndex": 285
   },
   "world_gate": {
     "label": "Cổng Thế Giới Rồng",
-    "x": 1094,
-    "y": 259,
-    "nx": 0.57,
-    "ny": 0.24,
-    "nr": 0.05,
+    "nx": 0.575,
+    "ny": 0.235,
+    "nr": 0.052,
     "scale": 1,
-    "zIndex": 259,
-    "obstacleRadius": 96
+    "zIndex": 235
   },
   "wonder_water": {
     "label": "Nguyệt Châu Thủy Đài (Thủy)",
-    "x": 1229,
-    "y": 389,
     "nx": 0.64,
-    "ny": 0.36,
-    "nr": 0.045,
+    "ny": 0.355,
+    "nr": 0.048,
     "scale": 1,
-    "zIndex": 389,
-    "obstacleRadius": 86
+    "zIndex": 355
   },
   "breeding_altar": {
     "label": "Đài Lai Tạo",
-    "x": 634,
-    "y": 529,
-    "nx": 0.33,
-    "ny": 0.49,
-    "nr": 0.05,
+    "nx": 0.325,
+    "ny": 0.495,
+    "nr": 0.052,
     "scale": 1,
-    "zIndex": 529,
-    "obstacleRadius": 96
+    "zIndex": 495
   },
   "wonder_wood": {
     "label": "Tiên Đào Ngọc Liên (Mộc)",
-    "x": 384,
-    "y": 659,
-    "nx": 0.2,
-    "ny": 0.61,
+    "nx": 0.195,
+    "ny": 0.595,
     "nr": 0.055,
     "scale": 1,
-    "zIndex": 659,
-    "obstacleRadius": 106
+    "zIndex": 595
   },
   "wonder_fire": {
     "label": "Phượng Dực Hỏa Đỉnh (Hỏa)",
-    "x": 1286,
-    "y": 551,
     "nx": 0.67,
-    "ny": 0.51,
-    "nr": 0.045,
+    "ny": 0.505,
+    "nr": 0.048,
     "scale": 1,
-    "zIndex": 551,
-    "obstacleRadius": 86
-  },
-  "territory_meadow": {
-    "label": "Đảo Bốn Mùa (Phong Ấn Trái)",
-    "x": 403,
-    "y": 335,
-    "nx": 0.21,
-    "ny": 0.31,
-    "scale": 1,
-    "zIndex": 200
-  },
-  "territory_sanctuary": {
-    "label": "Đảo Thánh Điện (Phong Ấn Phải)",
-    "x": 1517,
-    "y": 313,
-    "nx": 0.79,
-    "ny": 0.29,
-    "scale": 1,
-    "zIndex": 200
+    "zIndex": 505
   }
 }

@@ -2,32 +2,22 @@
 import { Assets, Texture } from 'pixi.js';
 
 export const ENV_ASSETS = {
-  islandLiveWebm: '/assets/environment/island/island_live.webm',
-  islandLiveMp4: '/assets/environment/island/island_live.mp4',
-  islandLivePoster: '/assets/environment/island/island_live_poster.jpg',
+  skyCelDay: '/assets/environment/sky_cel_day.png',
+  islandMain: '/assets/environment/islands/island_main.png',
+  islandMeadow: '/assets/environment/islands/island_meadow.png',
+  islandSanctuary: '/assets/environment/islands/island_sanctuary.png',
+  sealRuneLock: '/assets/environment/seal_rune_lock.png',
   skyDay: '/assets/environment/island/sky_day.png',
-  islandBase: '/assets/environment/island/island_base.png',
-  islandSanctuary: '/assets/environment/island/island_sub_sanctuary.png',
-  islandMeadow: '/assets/environment/island/island_sub_meadow.png',
-  bridgeFloating: '/assets/environment/island/bridge_floating.png',
-  lockMarker: '/assets/environment/island/territory_lock_marker.png',
-  waterStream: '/assets/environment/island/water_stream.png',
-  waterWaterfall: '/assets/environment/island/water_waterfall.png',
-  waterSplash: '/assets/environment/island/water_splash.png',
   cloudWide: '/assets/environment/island/cloud_wide.png',
   cloudFluffy: '/assets/environment/island/cloud_fluffy.png',
   fogLock: '/assets/environment/island/fog_lock.png',
-  propSakura: '/assets/environment/island/prop_sakura.png',
-  propTreeGreen: '/assets/environment/island/prop_tree_green.png',
-  propLantern: '/assets/environment/island/prop_lantern.png',
-  propRockRune: '/assets/environment/island/prop_rock_rune.png',
-  wonderMetal: '/assets/environment/island/buildings/wonder_metal.png',
-  wonderWood: '/assets/environment/island/buildings/wonder_wood.png',
-  wonderWater: '/assets/environment/island/buildings/wonder_water.png',
-  wonderFire: '/assets/environment/island/buildings/wonder_fire.png',
-  wonderEarth: '/assets/environment/island/buildings/wonder_earth.png',
-  worldGate: '/assets/environment/island/buildings/world_gate.png',
-  breedingAltar: '/assets/environment/island/buildings/breeding_altar.png',
+} as const;
+
+export const VFX_ASSETS = {
+  petalSakura: '/assets/vfx/petal_sakura.png',
+  leafAutumn: '/assets/vfx/leaf_autumn.png',
+  wispFire: '/assets/vfx/wisp_fire.png',
+  sparkleStar: '/assets/vfx/sparkle_star.png',
 } as const;
 
 export const UI_ASSETS = {

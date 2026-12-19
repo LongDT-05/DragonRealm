@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpCircle, Camera, Copy, Heart, RotateCcw, Sparkles } from 'lucide-react';
 import { IslandEngine, type LinkInfo, type SelectedLayoutItem } from '../core/IslandEngine';
-import { FEED_FRUIT_COST, maxIslandSlots, ownsAllLords, useGame } from '../store/gameStore';
+import {
+  FEED_FRUIT_COST, ISLAND_META, maxIslandSlots, ownsAllLords, useGame,
+  type IslandId,
+} from '../store/gameStore';
 import { ELEMENT_INFO, IMPRINT_INFO, SPECIES, TIER_INFO, getStats, type DragonInstance } from '../data/dragons';
 import { dragonLevelCapForFloor } from '../data/progression';
 import { ElementBadge } from '../ui/ElementBadge';
 import { DragonChip } from '../ui/DragonChip';
 import { TierBadge } from '../ui/Tier';
-import { AntiqueBanner, GameButton } from '../ui/GameUI';
+import { AntiqueBanner, GameButton, GameModal } from '../ui/GameUI';
 import type { CameraEventAction } from '../ui/HUD';
 
 const STATE_TEXT: Record<string, string> = {
@@ -32,6 +35,8 @@ export function IslandCanvas() {
   const [layoutEdit, setLayoutEdit] = useState(false);
   const [selectedLayout, setSelectedLayout] = useState<SelectedLayoutItem | null>(null);
   const [copyMsg, setCopyMsg] = useState('');
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignMsg, setAssignMsg] = useState('');
 
   const dragons = useGame((s) => s.dragons);
   const fruit = useGame((s) => s.fruit);
@@ -40,7 +45,11 @@ export function IslandCanvas() {
   const weather = useGame((s) => s.weather);
   const cosmicWeather = useGame((s) => s.cosmicWeather);
   const unlockedTerritories = useGame((s) => s.unlockedTerritories);
+  const activeIslandId = useGame((s) => s.activeIslandId);
+  const dragonIslandMap = useGame((s) => s.dragonIslandMap);
   const setMode = useGame((s) => s.setMode);
+  const setActiveIsland = useGame((s) => s.setActiveIsland);
+  const assignDragonToIsland = useGame((s) => s.assignDragonToIsland);
   const toggleDragonStage = useGame((s) => s.toggleDragonStage);
   const feedDragon = useGame((s) => s.feedDragon);
   const levelUpDragon = useGame((s) => s.levelUpDragon);
@@ -59,6 +68,7 @@ export function IslandCanvas() {
       onPortal: () => { sessionStorage.setItem('portal', '1'); useGame.getState().setMode('pve'); },
       onBreedingAltar: () => useGame.getState().setMode('alchemy'),
       onTerritoryLock: () => useGame.getState().setMode('expand'),
+      onFocusIsland: (id) => useGame.getState().setActiveIsland(id),
       onLayoutSelect: setSelectedLayout,
     });
     engineRef.current = engine;
@@ -66,6 +76,8 @@ export function IslandCanvas() {
     engine.setCosmicWeather(st0.cosmicWeather);
     engine.setGenesis(ownsAllLords(st0.dragons));
     engine.setTerritories(st0.unlockedTerritories);
+    engine.setDragonIslandMap(st0.dragonIslandMap);
+    engine.setActiveIsland(st0.activeIslandId);
     engine.syncDragons(pickVisible(st0.dragons, maxIslandSlots(st0.unlockedTerritories)));
     engine.init(host).catch((err) => {
       setInitError(err instanceof Error ? err.message : String(err));
@@ -78,16 +90,26 @@ export function IslandCanvas() {
   useEffect(() => { engineRef.current?.setWeather(weather); }, [weather]);
   useEffect(() => { engineRef.current?.setCosmicWeather(cosmicWeather); }, [cosmicWeather]);
   useEffect(() => { engineRef.current?.setTerritories(unlockedTerritories); }, [unlockedTerritories]);
+  useEffect(() => { engineRef.current?.setDragonIslandMap(dragonIslandMap); }, [dragonIslandMap]);
+  useEffect(() => { engineRef.current?.setActiveIsland(activeIslandId); }, [activeIslandId]);
   useEffect(() => { engineRef.current?.setSelected(selected); }, [selected]);
   useEffect(() => { engineRef.current?.setFollow(following && selected ? selected : null); }, [following, selected]);
   useEffect(() => { engineRef.current?.setLayoutEditMode(layoutEdit); }, [layoutEdit]);
 
-  // Phím tắt L & sự kiện Cài Đặt bật/tắt Dev Layout Editor (+ / - scale, [ / ] zIndex)
+  // Sự kiện mở bảng Xếp Rồng Lên Đảo Này từ HUD
+  useEffect(() => {
+    const onAssign = () => { setAssignMsg(''); setAssignOpen((v) => !v); };
+    window.addEventListener('dragonrealm:assign-dragons', onAssign);
+    return () => window.removeEventListener('dragonrealm:assign-dragons', onAssign);
+  }, []);
+
+  // Phím tắt L & sự kiện Cài Đặt bật/tắt Dev Layout Editor (+ / - scale, [ / ] zIndex, Esc đóng bảng)
   useEffect(() => {
     const onToggle = () => setLayoutEdit((v) => !v);
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Escape' && assignOpen) { setAssignOpen(false); return; }
       if (e.key === 'l' || e.key === 'L') { setLayoutEdit((v) => !v); return; }
       if (!layoutEdit) return;
       if (e.key === '+' || e.key === '=') engineRef.current?.nudgeSelectedScale(0.05);
@@ -101,7 +123,7 @@ export function IslandCanvas() {
       window.removeEventListener('dragonrealm:layout-editor', onToggle);
       window.removeEventListener('keydown', onKey);
     };
-  }, [layoutEdit]);
+  }, [layoutEdit, assignOpen]);
 
   useEffect(() => {
     const onCam = (e: Event) => {
@@ -137,7 +159,7 @@ export function IslandCanvas() {
       <div ref={hostRef} className="absolute inset-0" />
 
       {initError && (
-        <div className="notebook absolute top-24 left-1/2 -translate-x-1/2 z-30 max-w-md p-3 text-xs text-red-800">
+        <div className="notebook absolute top-20 left-1/2 -translate-x-1/2 z-30 max-w-md p-3 text-xs text-red-800">
           <b>Lỗi khởi tạo PixiJS Đảo Mây:</b> {initError}
         </div>
       )}
@@ -153,22 +175,109 @@ export function IslandCanvas() {
         </div>
       )}
 
-      {/* Thanh Dev Layout Editor cổ phong (phím tắt L) — kéo thả lưu localStorage & Copy JSON */}
+      {/* Bảng Xếp Rồng Lên Đảo Này (chuyển nhanh rồng giữa 3 Đảo) */}
+      {assignOpen && (
+        <GameModal
+          title={`Xếp Rồng — ${ISLAND_META[activeIslandId].name}`}
+          subtitle="Chọn đảo cho từng chú rồng của bạn. Chỉ rồng thuộc đảo trung tâm mới xuất hiện khi bạn ngắm đảo đó."
+          onClose={() => setAssignOpen(false)}
+          maxWidth="max-w-3xl"
+        >
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            {(['main', 'meadow', 'sanctuary'] as IslandId[]).map((id) => {
+              const unlocked = id === 'main' || unlockedTerritories[id];
+              const count = dragons.filter((dr) => (dragonIslandMap[dr.uid] ?? 'main') === id).length;
+              return (
+                <GameButton
+                  key={id}
+                  color={activeIslandId === id ? 'gold' : 'blue'}
+                  shape="pill"
+                  className="text-xs !py-1.5"
+                  disabled={!unlocked}
+                  onClick={() => setActiveIsland(id)}
+                >
+                  {ISLAND_META[id].shortName} ({count}) {!unlocked ? '🔒' : ''}
+                </GameButton>
+              );
+            })}
+          </div>
+
+          {assignMsg && (
+            <div className="mb-3 p-2 rounded-xl bg-emerald-100 border border-emerald-400 text-xs font-extrabold text-emerald-950 text-center">
+              {assignMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {dragons.map((dr) => {
+              const rsp = SPECIES[dr.speciesId];
+              const curIsland = dragonIslandMap[dr.uid] ?? 'main';
+              const onThis = curIsland === activeIslandId;
+              return (
+                <div key={dr.uid} className="p-2.5 rounded-xl bg-white/85 border-2 border-[#c89b44] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <DragonChip sp={rsp} stage={dr.stage} small />
+                    <div className="min-w-0">
+                      <div className="font-display font-extrabold text-sm text-[#3b2410] truncate">{dr.name}</div>
+                      <div className="text-[11px] font-bold text-amber-800">
+                        Đang ở: {ISLAND_META[curIsland].shortName} · Lv.{dr.level}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    {onThis ? (
+                      activeIslandId !== 'main' ? (
+                        <GameButton
+                          color="blue"
+                          shape="pill"
+                          className="text-[11px] !py-1 !px-2.5"
+                          onClick={() => {
+                            const r = assignDragonToIsland(dr.uid, 'main');
+                            if (r.ok) setAssignMsg(`Đã đưa ${dr.name} về Đảo Mây Khởi Nguyên.`);
+                          }}
+                        >
+                          Về Đảo Chính
+                        </GameButton>
+                      ) : (
+                        <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
+                          ✓ Trên đảo này
+                        </span>
+                      )
+                    ) : (
+                      <GameButton
+                        color="jade"
+                        shape="pill"
+                        className="text-[11px] !py-1 !px-2.5"
+                        onClick={() => {
+                          const r = assignDragonToIsland(dr.uid, activeIslandId);
+                          setAssignMsg(r.ok ? `✦ Đã đưa ${dr.name} lên ${ISLAND_META[activeIslandId].name}!` : (r.error ?? ''));
+                        }}
+                      >
+                        Đưa lên đảo này
+                      </GameButton>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </GameModal>
+      )}
+
+      {/* Thanh Dev Layout Editor cổ phong (phím tắt L) */}
       {layoutEdit && (
-        <div className="panel-pop-in notebook absolute bottom-6 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs max-w-[92vw]">
+        <div className="panel-pop-in notebook absolute bottom-24 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs max-w-[92vw]">
           <span className="font-display font-extrabold text-leather">🛠 Layout Editor (L)</span>
           {selectedLayout ? (
             <>
               <span className="font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full">
-                {selectedLayout.entry.label} ({selectedLayout.entry.nx?.toFixed(3) ?? (selectedLayout.entry.x / 1920).toFixed(3)}, {selectedLayout.entry.ny?.toFixed(3) ?? (selectedLayout.entry.y / 1080).toFixed(3)}) · s:{selectedLayout.entry.scale.toFixed(2)}
+                {selectedLayout.entry.label} ({selectedLayout.entry.nx.toFixed(3)}, {selectedLayout.entry.ny.toFixed(3)}) · s:{selectedLayout.entry.scale.toFixed(2)}
               </span>
               <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(-0.05)}>Scale -</button>
               <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(0.05)}>Scale +</button>
-              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedZ(-10)}>Z [</button>
-              <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedZ(10)}>Z ]</button>
             </>
           ) : (
-            <span className="text-ink-soft font-semibold">Click chọn công trình/suối/đảo phụ rồi kéo thả (tự lưu F5)</span>
+            <span className="text-ink-soft font-semibold">Click chọn 1 trong 7 hitbox trên Đảo Chính rồi kéo thả</span>
           )}
           <button
             className="btn-ink !px-2.5 !py-0.5 flex items-center gap-1"
@@ -196,7 +305,7 @@ export function IslandCanvas() {
 
       {/* Thẻ thông tin nhanh khi bấm vào rồng trên đảo */}
       {d && sp && st && (
-        <div key={d.uid} className="panel-pop-in notebook absolute bottom-[102px] right-3 w-80 p-3 z-20">
+        <div key={d.uid} className="panel-pop-in notebook absolute bottom-24 right-4 w-80 p-3 z-20">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <DragonChip sp={sp} stage={d.stage} />

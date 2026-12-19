@@ -21,6 +21,12 @@ const LEGACY_KEYS = [
 
 export type Weather = 'sunny' | 'moon' | 'storm';
 export type CosmicWeather = 'nebula' | 'meteor' | 'solar_storm';
+export type IslandId = 'main' | 'meadow' | 'sanctuary';
+export const ISLAND_META: Record<IslandId, { name: string; shortName: string; desc: string }> = {
+  main: { name: 'Đảo Mây Khởi Nguyên', shortName: 'Đảo Chính', desc: 'Quần đảo trung tâm với 5 Kỳ Quan Ngũ Hành, Đài Lai Tạo & Cổng Thế Giới' },
+  meadow: { name: 'Đảo Bốn Mùa', shortName: 'Bốn Mùa', desc: 'Thảo nguyên Xuân-Hạ-Thu-Đông với hoa anh đào, lá phong đỏ & sen pha lê băng' },
+  sanctuary: { name: 'Đảo Thánh Điện', shortName: 'Thánh Điện', desc: 'Thánh địa Ngũ Đế với 5 trụ nguyên tố cổ ngữ và sân đá rồng vàng' },
+};
 export type Mode =
   | 'island' | 'alchemy' | 'sanctum' | 'pve' | 'pvp'
   | 'dungeon' | 'storage' | 'expand' | 'daily' | 'event' | 'mail' | 'chronicle';
@@ -127,6 +133,8 @@ interface GameState {
   // Rồng & Lãnh thổ
   dragons: DragonInstance[];
   unlockedTerritories: Record<TerritoryId, boolean>;
+  activeIslandId: IslandId;
+  dragonIslandMap: Record<string, IslandId>;
   weather: Weather;
   cosmicWeather: CosmicWeather;
   mode: Mode;
@@ -158,6 +166,8 @@ interface GameState {
 
   // Actions
   setMode: (m: Mode) => void;
+  setActiveIsland: (id: IslandId) => void;
+  assignDragonToIsland: (uid: string, islandId: IslandId) => { ok: boolean; error?: string };
   setWeather: (w: Weather) => void;
   cycleWeather: () => void;
   setCosmicWeather: (cw: CosmicWeather) => void;
@@ -236,6 +246,8 @@ const initial = () => {
     eventCoins: 60,
     dragons: starters,
     unlockedTerritories: { sanctuary: false, meadow: false } as Record<TerritoryId, boolean>,
+    activeIslandId: 'main' as IslandId,
+    dragonIslandMap: {} as Record<string, IslandId>,
     weather: 'sunny' as Weather,
     cosmicWeather: 'nebula' as CosmicWeather,
     pveFloor: 1,
@@ -276,6 +288,24 @@ export const useGame = create<GameState>()(
       mode: 'island',
 
       setMode: (mode) => set({ mode }),
+      setActiveIsland: (id) => {
+        const s = get();
+        if (id !== 'main' && !s.unlockedTerritories[id]) return;
+        set({ activeIslandId: id });
+      },
+      assignDragonToIsland: (uid, islandId) => {
+        const s = get();
+        if (islandId !== 'main' && !s.unlockedTerritories[islandId]) {
+          return { ok: false, error: `Cần mở khóa ${ISLAND_META[islandId].name} trước!` };
+        }
+        const d = s.dragons.find((x) => x.uid === uid);
+        if (!d) return { ok: false, error: 'Không tìm thấy rồng.' };
+        set({
+          dragonIslandMap: { ...s.dragonIslandMap, [uid]: islandId },
+          dragons: s.dragons.map((x) => (x.uid === uid ? { ...x, deployed: true } : x)),
+        });
+        return { ok: true };
+      },
       setWeather: (weather) => set({ weather }),
       cycleWeather: () =>
         set((s) => ({
@@ -856,6 +886,8 @@ export const useGame = create<GameState>()(
         eventCoins: s.eventCoins,
         dragons: s.dragons,
         unlockedTerritories: s.unlockedTerritories,
+        activeIslandId: s.activeIslandId,
+        dragonIslandMap: s.dragonIslandMap,
         weather: s.weather,
         cosmicWeather: s.cosmicWeather,
         pveFloor: s.pveFloor,

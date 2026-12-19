@@ -2,7 +2,7 @@
 // Sprite Adult/Baby, PvE 5 Vùng + Càn Quét 3 Sao / Săn Boss / Cổng Thế Giới Rồng & PvP Xếp Hạng Thiên Đỉnh.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { Check, Flag, Lock, Shield, Sparkles, Star, Swords, Trophy, Zap } from 'lucide-react';
+import { Check, Flag, Lock, Shield, Sparkles, Star, Swords, Zap } from 'lucide-react';
 import {
   ARENA_R, DEPTH, FULL_CHARGE, RALLY_COOLDOWN,
   Arena360Engine, generatePvpOpponent, squadValid,
@@ -19,6 +19,7 @@ import { ownsAllLords, useGame, type BattleReward, type Variant } from '../store
 import { DragonChip } from '../ui/DragonChip';
 import { ElementBadge } from '../ui/ElementBadge';
 import { TierBadge, tierFrame } from '../ui/Tier';
+import { GameButton, GameModal } from '../ui/GameUI';
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const COSMIC = 'radial-gradient(ellipse at 50% 30%,#3b1b7d 0%,#190c47 42%,#060220 100%)';
@@ -532,115 +533,112 @@ export function Arena360Canvas({ mode }: { mode: BattleMode }) {
     };
 
     return (
-      <div
-        className="absolute inset-0 z-10 flex items-center justify-center p-4 pt-24"
-        style={{ background: mode === 'pve' ? 'linear-gradient(#1f2738,#4d5b73)' : 'linear-gradient(#7bcbf5,#ffe7b8)' }}
+      <GameModal
+        title={mode === 'pve' ? 'Thám Hiểm PvE — Long Giới' : 'Đấu Trường Thiên Đỉnh (PvP Rank)'}
+        subtitle={
+          mode === 'pve'
+            ? 'Chọn ải chinh chiến, săn Boss Cổ Xưa nhận Mảnh Cổ Ngữ hoặc tiến vào Cổng Thế Giới Rồng'
+            : `${rank.name} (${pvpPoints} điểm) · Thắng ${pvpWins} · Thua ${pvpLosses}`
+        }
+        onClose={() => useGame.getState().setMode('island')}
+        maxWidth="max-w-5xl"
       >
-        <div className="notebook max-w-5xl w-full p-5 max-h-full overflow-auto">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-2xl font-extrabold text-leather flex items-center gap-2">
-              {mode === 'pve' ? <><Swords /> Thám Hiểm PvE — Long Giới</> : <><Trophy /> Đấu Trường Thiên Đỉnh (PvP Rank)</>}
-            </h2>
-            {mode === 'pvp' && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-full text-white font-bold" style={{ background: rank.color }}>
-                  🏆 {rank.name} ({pvpPoints} điểm)
-                </span>
-                <span className="font-bold text-ink-soft">Thắng {pvpWins} · Thua {pvpLosses}</span>
-              </div>
-            )}
-          </div>
-
+        <div className="space-y-3">
           {mode === 'pve' ? (
-            <div className="mt-2 space-y-2">
+            <div className="space-y-2.5">
               <div className="flex gap-2 flex-wrap">
-                <button className="btn-ink text-sm" data-active={variant === 'explore'} onClick={() => setVariant('explore')}>
+                <GameButton color={variant === 'explore' ? 'gold' : 'jade'} shape="pill" className="text-xs !py-1.5" onClick={() => setVariant('explore')}>
                   ⛈ Quần Đảo Bão Tố (5 Vùng & Càn Quét)
-                </button>
-                <button className="btn-ink text-sm" data-active={variant === 'boss'} onClick={() => setVariant('boss')}>
-                  🐉 Đền Phong Ấn Cổ Xưa (Săn Boss · +Mảnh Cổ Ngữ)
-                </button>
-                <button className="btn-ink text-sm flex items-center gap-1" data-active={variant === 'portal'} disabled={!allLords} onClick={() => setVariant('portal')}>
-                  {!allLords && <Lock size={13} />} ✦ Cổng Thế Giới Rồng {allLords ? '(×3 & Tinh Thể)' : '(cần 5 Long Thần)'}
-                </button>
+                </GameButton>
+                <GameButton color={variant === 'boss' ? 'gold' : 'red'} shape="pill" className="text-xs !py-1.5" onClick={() => setVariant('boss')}>
+                  🐉 Đền Phong Ấn Cổ Xưa (Boss · +Cổ Ngữ)
+                </GameButton>
+                <GameButton color={variant === 'portal' ? 'gold' : 'blue'} shape="pill" className="text-xs !py-1.5" disabled={!allLords} onClick={() => setVariant('portal')}>
+                  {!allLords && <Lock size={12} />} ✦ Cổng Thế Giới Rồng {allLords ? '(×3 & Tinh Thể)' : '(cần 5 Long Đế)'}
+                </GameButton>
               </div>
 
               {variant === 'explore' && (
-                <div className="grid sm:grid-cols-5 gap-1.5">
+                <div className="grid sm:grid-cols-5 gap-2">
                   {PVE_STAGES.map((st) => {
                     const stars = stageStars[st.id] ?? 0;
                     return (
                       <div
                         key={st.id}
                         onClick={() => setStageId(st.id)}
-                        className="rounded-xl border-2 p-2 cursor-pointer bg-white/65 transition"
+                        className="rounded-xl border-2 p-2.5 cursor-pointer bg-white/85 transition hover:shadow-md"
                         style={{ borderColor: stageId === st.id ? '#e8a016' : ELEMENT_INFO[st.element].css }}
                       >
-                        <div className="font-display font-bold text-xs leading-tight">{st.name}</div>
+                        <div className="font-display font-extrabold text-xs leading-tight text-[#3b2410]">{st.name}</div>
                         <div className="flex gap-0.5 mt-1">
                           {[1, 2, 3].map((k) => <Star key={k} size={12} className={k <= stars ? 'text-amber-500 fill-amber-400' : 'text-black/20'} />)}
                         </div>
                         {stars >= 3 ? (
-                          <button
-                            className="btn-ink w-full mt-1.5 text-[11px] !py-0.5"
-                            onClick={(e) => { e.stopPropagation(); doSweep(st.id); }}
-                          >
-                            ⚡ Càn Quét
-                          </button>
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <GameButton
+                              color="gold"
+                              className="w-full mt-2 text-[11px] !py-1"
+                              onClick={() => doSweep(st.id)}
+                            >
+                              ⚡ Càn Quét
+                            </GameButton>
+                          </div>
                         ) : (
-                          <div className="text-[10px] text-ink-soft mt-1">Đạt 3★ mở Càn Quét</div>
+                          <div className="text-[10px] text-ink-soft mt-1.5 font-semibold">Đạt 3★ mở Càn Quét</div>
                         )}
                       </div>
                     );
                   })}
                 </div>
               )}
-              {sweepMsg && <div className="text-xs font-bold text-green-800">{sweepMsg}</div>}
+              {sweepMsg && <div className="p-2 rounded-xl bg-emerald-100 border border-emerald-400 text-xs font-extrabold text-emerald-900 text-center">{sweepMsg}</div>}
             </div>
           ) : (
-            <div className="mt-2 grid md:grid-cols-2 gap-2 text-xs">
-              <div className="rounded-xl bg-amber-100/80 border border-amber-500/40 p-2.5">
+            <div className="grid md:grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl bg-amber-50/90 border-2 border-[#c89b44] p-3">
                 <div className="font-display font-extrabold text-sm text-amber-900">✦ Quy Luật Thiên Đỉnh Tuần Này</div>
-                <div className="font-bold mt-0.5">{weeklyLaw.name}</div>
+                <div className="font-bold mt-0.5 text-[#3b2410]">{weeklyLaw.name}</div>
                 <div className="text-ink-soft">{weeklyLaw.desc}</div>
-                <button
-                  className="btn-ink mt-2 text-xs !py-0.5"
+                <GameButton
+                  color="blue"
+                  shape="pill"
+                  className="mt-2 text-xs !py-1"
                   onClick={() => { setDefenseSquad(squad); setSweepMsg('Đã lưu đội hình hiện tại làm Đội Hình Phòng Thủ PvP!'); }}
                 >
-                  <Shield size={12} className="inline mr-1" /> Lưu làm Đội Hình Thủ ({defenseSquad.length}/5)
-                </button>
+                  <Shield size={12} /> Lưu Đội Hình Thủ ({defenseSquad.length}/5)
+                </GameButton>
               </div>
-              <div className="rounded-xl bg-white/65 border border-leather/30 p-2.5">
+              <div className="rounded-xl bg-white/85 border-2 border-[#c89b44] p-3">
                 <div className="font-display font-extrabold text-sm text-red-800">Đối thủ khiêu chiến (Lộ 3/5 rồng)</div>
                 <div className="flex gap-1.5 mt-1.5 flex-wrap items-center">
                   {pvpOpponent.slice(0, 3).map((d) => (
-                    <div key={d.uid} className="flex items-center gap-1 bg-white/80 rounded-lg px-1.5 py-0.5 border border-leather/30">
+                    <div key={d.uid} className="flex items-center gap-1 bg-amber-50 rounded-lg px-1.5 py-0.5 border border-[#c89b44]/60">
                       <DragonChip sp={SPECIES[d.speciesId]} small />
                       <span className="font-bold text-[11px]">{d.name}</span>
                     </div>
                   ))}
                   {[0, 1].map((k) => (
-                    <span key={k} className="px-2 py-1 rounded-lg bg-ink/15 font-bold text-[11px] text-ink-soft">? Ẩn</span>
+                    <span key={k} className="px-2 py-1 rounded-lg bg-ink/10 font-bold text-[11px] text-ink-soft">? Ẩn</span>
                   ))}
                 </div>
               </div>
-              {sweepMsg && <div className="text-xs font-bold text-green-800 md:col-span-2">{sweepMsg}</div>}
+              {sweepMsg && <div className="p-2 rounded-xl bg-emerald-100 border border-emerald-400 text-xs font-extrabold text-emerald-900 text-center md:col-span-2">{sweepMsg}</div>}
             </div>
           )}
 
-          <div className="text-sm font-bold mt-3">
+          <div className="text-sm font-bold text-[#3b2410]">
             Đội hình xuất trận (mở sẵn 5 ô — Triệu Hồi Chung miễn phí): {squad.length}/5
-            <span className={`ml-2 text-xs ${valid.ok ? 'text-green-800' : 'text-red-700'}`}>{valid.text}</span>
+            <span className={`ml-2 text-xs ${valid.ok ? 'text-emerald-800' : 'text-red-700'}`}>{valid.text}</span>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2 max-h-[36vh] overflow-auto pr-1">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[34vh] overflow-auto pr-1">
             {sorted.map((d) => {
               const sp = SPECIES[d.speciesId], st = getStats(d), sel = squad.includes(d.uid), fr = tierFrame(sp.tier);
               return (
                 <button
                   key={d.uid}
                   onClick={() => toggle(d.uid)}
-                  className={`${fr.className} text-left p-2 flex gap-2 items-center`}
+                  className={`${fr.className} text-left p-2 flex gap-2 items-center cursor-pointer`}
                   style={{ ...fr.style, outline: sel ? '3px solid #e8a016' : undefined, outlineOffset: 1 }}
                 >
                   <DragonChip sp={sp} stage={d.stage} />
@@ -654,26 +652,27 @@ export function Arena360Canvas({ mode }: { mode: BattleMode }) {
                       {sp.movementType === 'ground' ? 'Tiền Tuyến' : 'Không Trung'} · Nộ {TIER_INFO[sp.tier].chargeSeconds}s · HP {st.hp}
                     </div>
                   </div>
-                  {sel && <Check className="text-green-700 shrink-0" />}
+                  {sel && <Check className="text-emerald-700 shrink-0" />}
                 </button>
               );
             })}
           </div>
 
-          <div className="mt-2.5 text-xs bg-white/55 rounded-xl p-2 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="text-xs bg-amber-50/90 border border-[#c89b44]/60 rounded-xl p-2 flex flex-wrap gap-x-4 gap-y-1 text-[#3b2410]">
             <span><b>Tương Sinh:</b> {ELEMENTS.map((e) => <span key={e}><span style={{ color: ELEMENT_INFO[e].css }} className="font-bold">{ELEMENT_INFO[e].name}</span>→{ELEMENT_INFO[SINH[e]].name} </span>)}</span>
             <span><b>Tương Khắc (+25%):</b> {ELEMENTS.map((e) => <span key={e}><span style={{ color: ELEMENT_INFO[e].css }} className="font-bold">{ELEMENT_INFO[e].name}</span>→{ELEMENT_INFO[KHAC[e]].name} </span>)}</span>
           </div>
 
-          <button
-            className="btn-ink w-full mt-3 !py-2.5 text-lg"
+          <GameButton
+            color="gold"
+            className="w-full py-2.5 text-base"
             disabled={!valid.ok}
             onClick={() => setEngine(new Arena360Engine(mode, chosen, variant, stageId, mode === 'pvp' ? pvpOpponent : undefined))}
           >
             ⚔ Vào Đấu Trường 360°!
-          </button>
+          </GameButton>
         </div>
-      </div>
+      </GameModal>
     );
   }
 
