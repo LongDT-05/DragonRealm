@@ -33,6 +33,7 @@ export function IslandCanvas() {
   const [stateText, setStateText] = useState('');
   const [initError, setInitError] = useState<string | null>(null);
   const [layoutEdit, setLayoutEdit] = useState(false);
+  const [maskDebug, setMaskDebug] = useState(false);
   const [selectedLayout, setSelectedLayout] = useState<SelectedLayoutItem | null>(null);
   const [copyMsg, setCopyMsg] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
@@ -95,6 +96,7 @@ export function IslandCanvas() {
   useEffect(() => { engineRef.current?.setSelected(selected); }, [selected]);
   useEffect(() => { engineRef.current?.setFollow(following && selected ? selected : null); }, [following, selected]);
   useEffect(() => { engineRef.current?.setLayoutEditMode(layoutEdit); }, [layoutEdit]);
+  useEffect(() => { engineRef.current?.setMaskDebugMode(maskDebug); }, [maskDebug]);
 
   // Sự kiện mở bảng Xếp Rồng Lên Đảo Này từ HUD
   useEffect(() => {
@@ -110,6 +112,7 @@ export function IslandCanvas() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Escape' && assignOpen) { setAssignOpen(false); return; }
+      if (e.key === 'm' || e.key === 'M') { setMaskDebug((v) => !v); return; }
       if (e.key === 'l' || e.key === 'L') { setLayoutEdit((v) => !v); return; }
       if (!layoutEdit) return;
       if (e.key === '+' || e.key === '=') engineRef.current?.nudgeSelectedScale(0.05);
@@ -262,6 +265,19 @@ export function IslandCanvas() {
             })}
           </div>
         </GameModal>
+      )}
+
+      {/* Thanh chú thích Debug Mask Shader (Phím M) */}
+      {maskDebug && (
+        <div className="panel-pop-in notebook absolute top-16 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 flex flex-wrap items-center gap-3 text-[11px] font-bold">
+          <span className="font-display font-extrabold text-leather">🎨 Shader Mask Debug (M):</span>
+          <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block" /> Suối</span>
+          <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" /> Thác</span>
+          <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Tán Cây / Rễ</span>
+          <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block" /> Cổng Xoáy</span>
+          <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" /> Lửa & Nhiệt</span>
+          <button className="btn-ink !px-2 !py-0 text-[10px]" onClick={() => setMaskDebug(false)}>Tắt</button>
+        </div>
       )}
 
       {/* Thanh Dev Layout Editor cổ phong (phím tắt L) */}
