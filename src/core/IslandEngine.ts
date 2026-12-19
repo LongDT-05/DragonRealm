@@ -17,7 +17,7 @@ import { ENV_ASSETS, getCachedTexture, loadTextureSafe } from '../renderer/asset
 import { PortalVortexFilter } from '../renderer/envShaders';
 import type { CosmicWeather, Weather } from '../store/gameStore';
 
-export const LAYOUT_STORAGE_KEY = 'dragon_realm_island_layout_v2';
+export const LAYOUT_STORAGE_KEY = 'dragon_realm_island_layout_v3';
 
 export interface LayoutEntry {
   label: string;
@@ -43,7 +43,7 @@ export interface IslandCallbacks {
 export interface LinkInfo { a: string; b: string; from: Element; to: Element }
 
 const TIER_SCALE: Record<Tier, number> = { origin: 0.72, variant: 0.86, emperor: 1.0 };
-const MIN_DRAGON_SEP = 114;
+const MIN_DRAGON_SEP = 118;
 
 /** Vùng lõi thảm cỏ xanh trung tâm (loại trừ hoàn toàn lòng suối, cầu đá, Bệ Rồng trái & bậc thang phải) */
 const WALKABLE_POLY: [number, number][] = [
@@ -477,13 +477,13 @@ class Actor {
     this.body.y = -(this.z + bounceY);
     this.body.rotation = this.tilt;
 
-    // Bóng tiếp xúc mềm dưới chân rồng
+    // Bóng tiếp xúc mềm dưới chân rồng (alpha ~0.45)
     const height = clamp((this.z + bounceY) / 90, 0, 1);
     const sleeping = this.state === 'sleep' && !this.held;
     const w = (sleeping ? 36 : 29) * sc * (1 - height * 0.45);
     this.shadow.clear();
-    this.shadow.ellipse(0, 1, w * 1.15, w * 0.3).fill({ color: 0x1a301a, alpha: 0.16 * (1 - height * 0.6) });
-    this.shadow.ellipse(0, 1, w * 0.78, w * 0.2).fill({ color: 0x142614, alpha: 0.26 * (1 - height * 0.7) });
+    this.shadow.ellipse(0, 1, w * 1.18, w * 0.32).fill({ color: 0x1a301a, alpha: 0.22 * (1 - height * 0.6) });
+    this.shadow.ellipse(0, 1, w * 0.78, w * 0.2).fill({ color: 0x122413, alpha: 0.42 * (1 - height * 0.7) });
 
     this.ring.clear();
     if (selected) {
@@ -531,6 +531,7 @@ interface EditableNode {
 interface ParallaxCloud { s: Sprite; speed: number; baseY: number; layer: number }
 interface SwayTree { s: Sprite; phase: number; amp: number }
 interface SoftGlow { s: Sprite; phase: number }
+interface SoftMote { s: Sprite; ox: number; oy: number; age: number; max: number; driftX: number; riseY: number }
 interface TerritoryVisual {
   id: TerritoryId;
   island: Container;
@@ -583,6 +584,7 @@ export class IslandEngine {
   private unlockedState: Record<TerritoryId, boolean> = { sanctuary: false, meadow: false };
   private swayTrees: SwayTree[] = [];
   private wonderGlows: SoftGlow[] = [];
+  private wonderMotes: SoftMote[] = [];
 
   private rainG = new Graphics();
   private overlay = new Graphics();
@@ -897,7 +899,7 @@ export class IslandEngine {
     this.waterDispSprite = new Sprite(noiseTex);
     this.waterDispSprite.scale.set(2.2);
     this.waterLayer.addChild(this.waterDispSprite);
-    this.waterDispFilter = new DisplacementFilter({ sprite: this.waterDispSprite, scale: { x: 3.5, y: 3.5 } });
+    this.waterDispFilter = new DisplacementFilter({ sprite: this.waterDispSprite, scale: { x: 3, y: 3 } });
 
     if (tex.waterStream) {
       const c = new Container();
@@ -939,8 +941,8 @@ export class IslandEngine {
       if (!t) return;
       const c = new Container();
       const sh = new Graphics();
-      sh.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x1b331c, alpha: 0.30 });
-      sh.ellipse(0, 2, shadowRx * 0.65, shadowRy * 0.6).fill({ color: 0x122413, alpha: 0.20 });
+      sh.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x1b331c, alpha: 0.24 });
+      sh.ellipse(0, 2, shadowRx * 0.68, shadowRy * 0.62).fill({ color: 0x122413, alpha: 0.44 });
 
       const s = new Sprite(t);
       s.anchor.set(0.5, 0.88);
@@ -948,14 +950,32 @@ export class IslandEngine {
       c.addChild(sh, s);
 
       if (opts?.glowRgba) {
-        const gs = new Sprite(createSoftRadialTexture(opts.glowRgba, 128));
+        const softTex = createSoftRadialTexture(opts.glowRgba, 128);
+        const gs = new Sprite(softTex);
         gs.anchor.set(0.5);
         gs.blendMode = 'add';
         gs.position.set(0, opts.glowOffsetY ?? -s.height * 0.48);
         gs.scale.set(0.95);
-        gs.alpha = 0.2;
+        gs.alpha = 0.18;
         c.addChild(gs);
         this.wonderGlows.push({ s: gs, phase: rand(0, Math.PI * 2) });
+
+        // 3 hạt nguyên tố siêu mềm bằng soft-radial Sprite (không viền cứng) bay chậm rồi tan biến (alpha -> 0)
+        for (let m = 0; m < 3; m++) {
+          const ms = new Sprite(softTex);
+          ms.anchor.set(0.5);
+          ms.blendMode = 'add';
+          ms.scale.set(rand(0.11, 0.19));
+          ms.alpha = 0;
+          const ox = rand(-22, 22);
+          const oy = (opts.glowOffsetY ?? -s.height * 0.42) + rand(-8, 12);
+          ms.position.set(ox, oy);
+          c.addChild(ms);
+          this.wonderMotes.push({
+            s: ms, ox, oy, age: rand(0, 2.8), max: rand(2.4, 3.6),
+            driftX: rand(-10, 10), riseY: rand(34, 54),
+          });
+        }
       }
 
       if (opts?.swayTree) {
@@ -1275,9 +1295,16 @@ export class IslandEngine {
       this.waterfallMistSprite.alpha = 0.14 + (0.5 + 0.5 * Math.sin(this.t * 1.8)) * 0.08;
     }
 
-    // 1 lớp hào quang chuyển sắc siêu mềm thở nhẹ (0.15 -> 0.26) tại tâm Kỳ Quan
+    // 1 lớp hào quang chuyển sắc siêu mềm thở nhẹ (0.12 -> 0.25) tại tâm Kỳ Quan + hạt nguyên tố mềm tan dần
     for (const wg of this.wonderGlows) {
-      wg.s.alpha = 0.15 + (0.5 + 0.5 * Math.sin(this.t * 1.9 + wg.phase)) * 0.11;
+      wg.s.alpha = 0.12 + (0.5 + 0.5 * Math.sin(this.t * 1.8 + wg.phase)) * 0.13;
+    }
+    for (const wm of this.wonderMotes) {
+      wm.age += dt;
+      if (wm.age >= wm.max) wm.age -= wm.max;
+      const u = wm.age / wm.max;
+      wm.s.position.set(wm.ox + Math.sin(this.t * 1.4 + wm.ox) * 6 + wm.driftX * u, wm.oy - wm.riseY * u);
+      wm.s.alpha = Math.sin(u * Math.PI) * 0.34;
     }
 
     // Dao động gió cực nhẹ CHỈ cho tán cây (anchor ở gốc; khóa cứng toàn bộ công trình đá!)
@@ -1285,10 +1312,10 @@ export class IslandEngine {
       tr.s.rotation = Math.sin(this.t * 1.4 + tr.phase) * tr.amp;
     }
 
-    // Phản hồi bấm Juicy 1.0 -> 1.06 -> 1.0
+    // Phản hồi bấm Juicy 1.0 -> 1.06 -> 1.0 trong 160ms
     for (const node of this.editableNodes.values()) {
       if (node.bounceT > 0) {
-        node.bounceT += dt / 0.18;
+        node.bounceT += dt / 0.16;
         const entry = this.layoutMap[node.id];
         if (entry) {
           const mul = node.bounceT >= 1 ? 1 : juicyHoverScale(node.bounceT);

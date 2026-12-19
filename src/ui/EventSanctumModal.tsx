@@ -106,11 +106,11 @@ export function EventSanctumModal() {
         </div>
       ) : (
         <div>
-          <div className="mb-3 p-2.5 rounded-xl bg-[#163631]/90 text-amber-100 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 p-2.5 rounded-xl bg-amber-50/90 border-2 border-[#c89b44] text-[#3d230e] text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm">
             <span>
               <b>Cơ chế Lộ Diện Dị Long (GDD v5.3):</b> 0–34 Mảnh (Bóng đen) → 35–69 Mảnh (Lộ mắt & sắc màu) → 70–100 Mảnh (Lộ toàn thân).
             </span>
-            <span className="font-extrabold text-amber-300">Tiến độ hiện tại: {eventShards}/100 Mảnh</span>
+            <span className="font-extrabold text-amber-800">Tiến độ hiện tại: {eventShards}/100 Mảnh</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {variants.map((sp) => {

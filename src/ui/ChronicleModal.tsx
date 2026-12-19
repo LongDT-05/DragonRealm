@@ -42,21 +42,21 @@ export function ChronicleModal() {
         })}
       </div>
 
-      <div className="mt-4 p-3 rounded-xl bg-[#163631]/90 text-amber-100">
-        <div className="font-display font-extrabold text-amber-300 mb-1.5">3 Phẩm Cấp Huyết Mạch (GDD v5.3)</div>
+      <div className="mt-4 p-3 rounded-xl bg-amber-50/90 border-2 border-[#c89b44] text-[#3d230e] shadow-sm">
+        <div className="font-display font-extrabold text-amber-900 mb-1.5">3 Phẩm Cấp Huyết Mạch (GDD v5.3)</div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
           {TIERS.map((t) => (
-            <div key={t} className="p-2 rounded-lg bg-white/10 border border-white/15">
-              <div className="font-bold text-amber-200">{TIER_INFO[t].name}</div>
-              <p className="text-[11px] text-emerald-100/90 mt-0.5">{TIER_STORY[t]}</p>
+            <div key={t} className="p-2 rounded-lg bg-white/80 border border-[#c89b44]/60">
+              <div className="font-bold text-amber-900">{TIER_INFO[t].name}</div>
+              <p className="text-[11px] text-[#5c3d20] mt-0.5">{TIER_STORY[t]}</p>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="mt-4 p-3 rounded-xl bg-indigo-950/90 text-amber-100 text-xs">
-        <div className="font-display font-extrabold text-amber-300">✦ Chương Kết — Nghi Thức Sáng Thế ({count}/5 Long Đế)</div>
-        <p className="mt-1">{EPILOGUE}</p>
+      <div className="mt-4 p-3 rounded-xl bg-amber-100/85 border-2 border-[#c89b44] text-[#3d230e] text-xs shadow-sm">
+        <div className="font-display font-extrabold text-amber-900">✦ Chương Kết — Nghi Thức Sáng Thế ({count}/5 Long Đế)</div>
+        <p className="mt-1 text-[#4a2e14]">{EPILOGUE}</p>
       </div>
     </GameModal>
   );

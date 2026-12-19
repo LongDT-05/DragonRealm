@@ -133,9 +133,9 @@ export function DungeonModal() {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="p-3 rounded-xl bg-[#163631]/90 text-amber-100 text-xs flex flex-wrap justify-between gap-2">
-            <span>Lượt Boss Đợt còn lại hôm nay: <b className="text-amber-300">{worldBossAttemptsLeft}/3</b></span>
-            <span>Tổng sát thương hôm nay: <b className="text-emerald-300">{worldBossDamageToday.toLocaleString()}</b></span>
+          <div className="p-3 rounded-xl bg-amber-50/90 border-2 border-[#c89b44] text-[#3d230e] text-xs flex flex-wrap justify-between gap-2 shadow-sm">
+            <span>Lượt Boss Đợt còn lại hôm nay: <b className="text-amber-800">{worldBossAttemptsLeft}/3</b></span>
+            <span>Tổng sát thương hôm nay: <b className="text-emerald-800">{worldBossDamageToday.toLocaleString()}</b></span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {WORLD_BOSS_SLOTS.map((slot) => (
@@ -452,13 +452,13 @@ export function EventModal() {
       onClose={() => setMode('island')}
       maxWidth="max-w-4xl"
     >
-      <div className="p-3 rounded-xl bg-[#163631]/90 text-amber-100 text-xs mb-3 space-y-1">
-        <div className="font-display text-sm font-extrabold text-amber-300">✦ {ACTIVE_EVENT.metaLaw}</div>
-        <p className="italic text-emerald-100/90">{ACTIVE_EVENT.lore}</p>
+      <div className="p-3 rounded-xl bg-amber-50/90 border-2 border-[#c89b44] text-[#3d230e] text-xs mb-3 space-y-1 shadow-sm">
+        <div className="font-display text-sm font-extrabold text-amber-900">✦ {ACTIVE_EVENT.metaLaw}</div>
+        <p className="italic text-[#5c3d20]">{ACTIVE_EVENT.lore}</p>
         <div className="flex flex-wrap gap-4 pt-1 font-bold">
-          <span>❄️ {ACTIVE_EVENT.coinName}: <b className="text-sky-300">{eventCoins}</b></span>
-          <span>🌈 Mảnh Sự Kiện: <b className="text-amber-300">{eventShards}/100</b> (Đã đổi bằng Xu: {eventShopBoughtShards}/35)</span>
-          <span>💎 Long Ngọc: <b className="text-pink-300">{gems}</b></span>
+          <span>❄️ {ACTIVE_EVENT.coinName}: <b className="text-sky-800">{eventCoins}</b></span>
+          <span>🌈 Mảnh Sự Kiện: <b className="text-amber-800">{eventShards}/100</b> (Đã đổi bằng Xu: {eventShopBoughtShards}/35)</span>
+          <span>💎 Long Ngọc: <b className="text-rose-700">{gems}</b></span>
         </div>
       </div>
 
