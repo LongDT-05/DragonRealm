@@ -1,31 +1,36 @@
-// Động cơ Đảo Mây 2.5D Chuẩn Game (PixiJS v8 — Master Polish Pass):
-// - Xóa sạch 100% VFX hình học thô (chấm tròn, dấu +, gạch thác giả, tia cung vector, +1 rác)
-// - Gom toàn bộ đảo chính, 2 đảo phụ, cầu, nước thật (DisplacementFilter) & công trình vào chung islandRoot
-// - Chỉ giữ Contact Shadow mềm, 1 radial glow siêu mềm ở tâm Kỳ Quan, nảy đàn hồi 1.0 -> 1.06 -> 1.0
-// - Vùng đi lại lõi thảm cỏ trung tâm (loại trừ suối, cầu đá, Bệ Rồng, bậc thang) + siết chặt panBounds + Dev Layout Editor (L).
+// Động cơ Đảo Mây Live Animated Map 2.5D (PixiJS v8):
+// - Nạp video lặp mượt island_live.webm (fallback island_live.mp4) làm VideoSource nền chính (1920x1080)
+// - Hiển thị tức thì island_live_poster.jpg trong lúc chờ video; tự mở phát an toàn sau click đầu nếu bị chặn autoplay
+// - ColorMatrixFilter chuyển sắc ấm/lạnh theo Thời tiết (Ngày / Đêm Trăng / Mưa Bão / Ngân Hà)
+// - 7 Hitbox công trình + 2 Đảo Phụ (fog_lock + territory_lock_marker) theo tọa độ chuẩn hóa 0..1 trong islandRoot
+// - Vùng đi lại 2 bãi cỏ nối qua cầu đá trung tâm (0.50, 0.49), né suối & 7 công trình, siết chặt panBounds 1920x1080
+// - Giữ nguyên Dev Layout Editor (phím L) kéo thả & xuất JSON tọa độ.
 import {
-  Application, Container, DisplacementFilter, Graphics, MeshPlane, Rectangle, Sprite, Text, Texture,
+  Application, Circle, ColorMatrixFilter, Container, Graphics, MeshPlane, Rectangle, Sprite, Text, Texture, VideoSource,
 } from 'pixi.js';
 import {
-  ELEMENT_INFO, SPECIES, TIER_INFO, isSinh,
+  SPECIES, TIER_INFO, isSinh,
   type DragonInstance, type Element, type Tier,
 } from '../data/dragons';
 import type { TerritoryId } from '../data/progression';
 import defaultLayoutRaw from '../config/islandLayout.json';
 import { drawDragon, type DragonState } from '../renderer/dragonArt';
 import { ENV_ASSETS, getCachedTexture, loadTextureSafe } from '../renderer/assetLoader';
-import { PortalVortexFilter } from '../renderer/envShaders';
 import type { CosmicWeather, Weather } from '../store/gameStore';
 
-export const LAYOUT_STORAGE_KEY = 'dragon_realm_island_layout_v3';
+export const MAP_W = 1920;
+export const MAP_H = 1080;
+export const LAYOUT_STORAGE_KEY = 'dragon_realm_live_island_layout_v1';
 
 export interface LayoutEntry {
   label: string;
   x: number;
   y: number;
+  nx?: number;
+  ny?: number;
+  nr?: number;
   scale: number;
   zIndex: number;
-  rotation?: number;
   obstacleRadius?: number;
 }
 export type IslandLayoutMap = Record<string, LayoutEntry>;
@@ -42,26 +47,30 @@ export interface IslandCallbacks {
 }
 export interface LinkInfo { a: string; b: string; from: Element; to: Element }
 
-const TIER_SCALE: Record<Tier, number> = { origin: 0.72, variant: 0.86, emperor: 1.0 };
-const MIN_DRAGON_SEP = 118;
+const TIER_SCALE: Record<Tier, number> = { origin: 0.78, variant: 0.92, emperor: 1.08 };
+const MIN_DRAGON_SEP = 92;
 
-/** Vùng lõi thảm cỏ xanh trung tâm (loại trừ hoàn toàn lòng suối, cầu đá, Bệ Rồng trái & bậc thang phải) */
+const BRIDGE_PT = { x: 0.50 * MAP_W, y: 0.49 * MAP_H };
+
+/**
+ * Vùng đi lại của Đàn Rồng trong hệ tọa độ 1920x1080:
+ * - Bãi cỏ trái:  x: 0.38–0.48, y: 0.45–0.67
+ * - Bãi cỏ phải:  x: 0.52–0.62, y: 0.37–0.59
+ * - Nối qua cầu đá trung tâm tại (0.50, 0.49); tuyệt đối né dòng suối trên/dưới cầu.
+ */
 const WALKABLE_POLY: [number, number][] = [
-  [-155, -86],
-  [52, -86],
-  [18, 22],
-  [-16, 68],
-  [-136, 68],
-  [-180, 10],
-];
-
-/** Vật cản tĩnh: lòng suối, cầu đá, Bệ Rồng trái, bậc thang phải */
-const STATIC_OBSTACLES: { x: number; y: number; r: number }[] = [
-  { x: 48, y: 42, r: 62 },    // cầu đá
-  { x: 96, y: -6, r: 58 },    // lòng suối trên cầu
-  { x: -24, y: 118, r: 60 },  // khe thác trước đảo
-  { x: -324, y: -60, r: 120 },// Bệ Rồng trái
-  { x: 320, y: -66, r: 84 },  // bậc thang vườn phải
+  [0.38 * MAP_W, 0.45 * MAP_H],
+  [0.48 * MAP_W, 0.45 * MAP_H],
+  [0.48 * MAP_W, 0.468 * MAP_H],
+  [0.52 * MAP_W, 0.468 * MAP_H],
+  [0.52 * MAP_W, 0.37 * MAP_H],
+  [0.62 * MAP_W, 0.37 * MAP_H],
+  [0.62 * MAP_W, 0.59 * MAP_H],
+  [0.52 * MAP_W, 0.59 * MAP_H],
+  [0.52 * MAP_W, 0.512 * MAP_H],
+  [0.48 * MAP_W, 0.512 * MAP_H],
+  [0.48 * MAP_W, 0.67 * MAP_H],
+  [0.38 * MAP_W, 0.67 * MAP_H],
 ];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -91,9 +100,10 @@ function loadSavedLayout(): IslandLayoutMap {
           ...base[key],
           x: ov.x,
           y: ov.y,
+          nx: Math.round((ov.x / MAP_W) * 1000) / 1000,
+          ny: Math.round((ov.y / MAP_H) * 1000) / 1000,
           scale: typeof ov.scale === 'number' ? ov.scale : base[key].scale,
           zIndex: typeof ov.zIndex === 'number' ? ov.zIndex : base[key].zIndex,
-          rotation: typeof ov.rotation === 'number' ? ov.rotation : base[key].rotation,
         };
       }
     }
@@ -113,7 +123,7 @@ function pointInPoly(x: number, y: number, poly: [number, number][]): boolean {
 
 function clampToWalkable(x: number, y: number): { x: number; y: number } {
   if (pointInPoly(x, y, WALKABLE_POLY)) return { x, y };
-  let bestX = -70, bestY = -10, bestD2 = Infinity;
+  let bestX = BRIDGE_PT.x, bestY = BRIDGE_PT.y, bestD2 = Infinity;
   for (let i = 0; i < WALKABLE_POLY.length; i++) {
     const [ax, ay] = WALKABLE_POLY[i];
     const [bx, by] = WALKABLE_POLY[(i + 1) % WALKABLE_POLY.length];
@@ -127,13 +137,13 @@ function clampToWalkable(x: number, y: number): { x: number; y: number } {
   return { x: bestX, y: bestY };
 }
 
-function juicyHoverScale(t: number): number {
-  // 1.0 -> 1.06 -> 1.0 mượt trong 180ms
-  if (t <= 0 || t >= 1) return 1;
-  return 1 + Math.sin(t * Math.PI) * 0.06;
+function randomWalkablePoint(): { x: number; y: number } {
+  if (Math.random() < 0.5) {
+    return { x: rand(0.385, 0.475) * MAP_W, y: rand(0.46, 0.66) * MAP_H };
+  }
+  return { x: rand(0.525, 0.615) * MAP_W, y: rand(0.38, 0.58) * MAP_H };
 }
 
-/** Tạo texture hào quang chuyển sắc siêu mềm (không viền cứng) dùng 1 lần cho tâm Kỳ Quan & sương chân thác */
 function createSoftRadialTexture(cssColor: string, size = 128): Texture {
   const c = document.createElement('canvas');
   c.width = size; c.height = size;
@@ -146,32 +156,6 @@ function createSoftRadialTexture(cssColor: string, size = 128): Texture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   return Texture.from(c);
-}
-
-/** Tạo texture nhiễu sóng mượt (repeat) cho DisplacementFilter của nước thật */
-function createWaterNoiseTexture(size = 128): Texture {
-  const c = document.createElement('canvas');
-  c.width = size; c.height = size;
-  const ctx = c.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const d = img.data;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = (x / size) * Math.PI * 2;
-      const v = (y / size) * Math.PI * 2;
-      const wx = Math.sin(u * 2 + Math.cos(v * 3)) * 0.5 + Math.cos(v * 4 - u) * 0.5;
-      const wy = Math.cos(v * 2 + Math.sin(u * 3)) * 0.5 + Math.sin(u * 4 + v) * 0.5;
-      const idx = (y * size + x) * 4;
-      d[idx] = Math.round(128 + wx * 90);
-      d[idx + 1] = Math.round(128 + wy * 90);
-      d[idx + 2] = 128;
-      d[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = Texture.from(c);
-  tex.source.addressMode = 'repeat';
-  return tex;
 }
 
 // ------------------------------------------------------------------ Actor Rồng
@@ -195,9 +179,10 @@ class Actor {
   hoverK = 0;
   ring = new Graphics();
   bounceT = 0;
-  x = -60; y = -10; z = 0;
+  x = BRIDGE_PT.x; y = BRIDGE_PT.y; z = 0;
   vx = 0; vy = 0;
-  tx = -60; ty = -10;
+  tx = BRIDGE_PT.x; ty = BRIDGE_PT.y;
+  finalTarget: { x: number; y: number } | null = null;
   state: DragonState = 'idle';
   held = false;
   timer = rand(0.8, 3.2);
@@ -233,9 +218,9 @@ class Actor {
     this.c.addChild(this.ring, this.shadow, this.body, this.zzz, this.hoverTag);
     this.c.eventMode = 'static';
     this.c.cursor = 'pointer';
-    this.c.hitArea = new Rectangle(-36, -74, 76, 84);
+    this.c.hitArea = new Rectangle(-38, -78, 80, 88);
     this.body.scale.set(this.speciesScale);
-    const p = clampToWalkable(rand(-145, 20), rand(-65, 55));
+    const p = randomWalkablePoint();
     this.x = p.x; this.y = p.y;
   }
 
@@ -250,7 +235,13 @@ class Actor {
   moveToward(dt: number, speed: number) {
     const dx = this.tx - this.x, dy = this.ty - this.y;
     const d = Math.hypot(dx, dy);
-    if (d < 3) {
+    if (d < 5) {
+      if (this.finalTarget) {
+        this.tx = this.finalTarget.x;
+        this.ty = this.finalTarget.y;
+        this.finalTarget = null;
+        return false;
+      }
       this.vx = lerp(this.vx, 0, 1 - Math.exp(-dt * 8));
       this.vy = lerp(this.vy, 0, 1 - Math.exp(-dt * 8));
       return true;
@@ -267,8 +258,19 @@ class Actor {
   }
 
   go(x: number, y: number, state: 'walk' | 'run' | 'fly', pending: 'eat' | 'sleep' | null = null) {
-    const p = clampToWalkable(x, y);
-    this.tx = p.x; this.ty = p.y;
+    const dest = clampToWalkable(x, y);
+    const curLeft = this.x < 0.49 * MAP_W;
+    const destLeft = dest.x < 0.49 * MAP_W;
+    // Nếu đi bộ/chạy sang bãi cỏ bên kia -> đi qua cầu đá trung tâm (0.50, 0.49) để né dòng suối
+    if (state !== 'fly' && curLeft !== destLeft) {
+      this.tx = BRIDGE_PT.x;
+      this.ty = BRIDGE_PT.y;
+      this.finalTarget = dest;
+    } else {
+      this.tx = dest.x;
+      this.ty = dest.y;
+      this.finalTarget = null;
+    }
     this.state = state;
     this.pending = pending;
     this.flyStage = 'up';
@@ -277,18 +279,18 @@ class Actor {
   pickNext(weather: Weather) {
     const night = weather === 'moon', storm = weather === 'storm', sunny = weather === 'sunny';
     const opts: [string, number][] = [
-      ['walk', 36], ['run', sunny ? 14 : 6], ['fly', storm ? 3 : sunny ? 14 : 8],
+      ['walk', 38], ['run', sunny ? 14 : 6], ['fly', storm ? 3 : sunny ? 14 : 8],
       ['sleep', night ? 30 : storm ? 14 : 8], ['idle', 18],
     ];
     let total = 0; for (const o of opts) total += o[1];
     let r = Math.random() * total;
     let choice = 'idle';
     for (const [k, w] of opts) { r -= w; if (r <= 0) { choice = k; break; } }
-    const rx = rand(-150, 26), ry = rand(-70, 58);
-    if (choice === 'walk') this.go(rx, ry, 'walk');
-    else if (choice === 'run') this.go(rx, ry, 'run');
-    else if (choice === 'fly') this.go(rx, ry, 'fly');
-    else if (choice === 'sleep') this.go(rx, ry, 'walk', 'sleep');
+    const pt = randomWalkablePoint();
+    if (choice === 'walk') this.go(pt.x, pt.y, 'walk');
+    else if (choice === 'run') this.go(pt.x, pt.y, 'run');
+    else if (choice === 'fly') this.go(pt.x, pt.y, 'fly');
+    else if (choice === 'sleep') this.go(pt.x, pt.y, 'walk', 'sleep');
     else { this.state = 'idle'; this.timer = rand(1.8, 4.5); }
   }
 
@@ -296,7 +298,7 @@ class Actor {
     this.t += dt;
     let zTarget = 0;
     if (this.held) {
-      zTarget = 24;
+      zTarget = 26;
     } else {
       switch (this.state) {
         case 'idle':
@@ -305,18 +307,18 @@ class Actor {
           break;
         case 'walk':
         case 'run': {
-          const sp = (this.state === 'run' ? 96 : 36) * (0.85 + (this.sp.attack.speed / 60) * 0.2);
+          const sp = (this.state === 'run' ? 115 : 46) * (0.85 + (this.sp.attack.speed / 60) * 0.2);
           this.phase += dt * (this.state === 'run' ? 13 : 7.5);
           if (this.moveToward(dt, sp)) this.arrive();
           break;
         }
         case 'fly': {
           if (this.flyStage === 'up') {
-            zTarget = 68;
-            if (this.z > 62) this.flyStage = 'cruise';
+            zTarget = 72;
+            if (this.z > 65) this.flyStage = 'cruise';
           } else if (this.flyStage === 'cruise') {
-            zTarget = 68 + Math.sin(this.t * 2) * 6;
-            if (this.moveToward(dt, 108)) this.flyStage = 'down';
+            zTarget = 72 + Math.sin(this.t * 2) * 6;
+            if (this.moveToward(dt, 130)) this.flyStage = 'down';
           } else {
             zTarget = 0;
             if (this.z < 1.5) { this.state = 'idle'; this.timer = rand(1.2, 3.2); }
@@ -324,9 +326,6 @@ class Actor {
           break;
         }
         case 'eat':
-          this.timer -= dt;
-          if (this.timer <= 0) { this.state = 'idle'; this.timer = rand(1.2, 3); }
-          break;
         case 'sleep':
           this.timer -= dt;
           if (this.timer <= 0) { this.state = 'idle'; this.timer = rand(1.2, 3); }
@@ -459,7 +458,7 @@ class Actor {
         bob = Math.abs(Math.sin(this.phase)) * 2.2;
       }
       const totalSquash = bounceSquash + gaitSquash;
-      const baseH = this.inst.stage === 'baby' ? 94 : 146;
+      const baseH = this.inst.stage === 'baby' ? 84 : 130;
       const baseS = baseH / Math.max(1, this.meshH);
       this.mesh.scale.set(baseS * (1 + totalSquash), baseS * (1 - totalSquash));
       this.mesh.y = -bob + (vis === 'sleep' ? 5 : 0);
@@ -477,17 +476,17 @@ class Actor {
     this.body.y = -(this.z + bounceY);
     this.body.rotation = this.tilt;
 
-    // Bóng tiếp xúc mềm dưới chân rồng (alpha ~0.45)
+    // Contact Shadow mềm dưới chân rồng (alpha ~0.42)
     const height = clamp((this.z + bounceY) / 90, 0, 1);
     const sleeping = this.state === 'sleep' && !this.held;
-    const w = (sleeping ? 36 : 29) * sc * (1 - height * 0.45);
+    const w = (sleeping ? 34 : 28) * sc * (1 - height * 0.45);
     this.shadow.clear();
     this.shadow.ellipse(0, 1, w * 1.18, w * 0.32).fill({ color: 0x1a301a, alpha: 0.22 * (1 - height * 0.6) });
     this.shadow.ellipse(0, 1, w * 0.78, w * 0.2).fill({ color: 0x122413, alpha: 0.42 * (1 - height * 0.7) });
 
     this.ring.clear();
     if (selected) {
-      this.ring.ellipse(0, 2, 42 * sc, 13 * sc).stroke({ width: 2.5, color: 0xffd04a, alpha: 0.9 });
+      this.ring.ellipse(0, 2, 40 * sc, 12 * sc).stroke({ width: 2.5, color: 0xffd04a, alpha: 0.9 });
     }
 
     this.zzz.visible = sleeping;
@@ -498,7 +497,7 @@ class Actor {
       this.zzz.scale.set(0.75 + k * 0.35);
     }
 
-    const headY = -(this.z + bounceY) - (this.inst.stage === 'baby' ? 72 : 104) * sc;
+    const headY = -(this.z + bounceY) - (this.inst.stage === 'baby' ? 68 : 96) * sc;
     this.hoverK = lerp(this.hoverK, this.hovered && !this.held ? 1 : 0, 1 - Math.exp(-dt * 12));
     this.hoverTag.visible = this.hoverK > 0.02;
     if (this.hoverTag.visible) {
@@ -524,20 +523,18 @@ interface EditableNode {
   id: string;
   target: Container;
   baseScale: number;
-  flipX?: boolean;
-  bounceT: number;
+  kind: 'hitbox' | 'territory';
+  hovered: boolean;
+  hoverK: number;
+  hoverGlow?: Sprite;
   hoverTip?: Container;
 }
-interface ParallaxCloud { s: Sprite; speed: number; baseY: number; layer: number }
-interface SwayTree { s: Sprite; phase: number; amp: number }
-interface SoftGlow { s: Sprite; phase: number }
-interface SoftMote { s: Sprite; ox: number; oy: number; age: number; max: number; driftX: number; riseY: number }
+
 interface TerritoryVisual {
   id: TerritoryId;
-  island: Container;
-  bridge: Container;
+  root: Container;
   fog: Sprite;
-  lock: Container;
+  lock: Sprite;
   unlockK: number;
 }
 
@@ -547,32 +544,21 @@ export class IslandEngine {
   private destroyed = false;
   private ready = false;
 
-  private bgLayer = new Container();
-  private skySprite: Sprite | null = null;
-  private astralOverlay = new Graphics();
-
-  private cloudBack = new Container();
-  private cloudFront = new Container();
-  private clouds: ParallaxCloud[] = [];
-
   private world = new Container();
-  /** Container gốc duy nhất gom đảo chính, đảo phụ, cầu, nước thật & công trình — không bao giờ lệch khi zoom/resize */
+  /** Container gốc 1920x1080 gom videoSprite, hitbox công trình, 2 đảo phụ khóa sương mù và đàn rồng */
   private islandRoot = new Container();
-  private subIslandsLayer = new Container();
-  private mainIslandLayer = new Container();
-  private waterLayer = new Container();
+  private mapLayer = new Container();
+  private territoryLayer = new Container();
+  private hitboxLayer = new Container();
   private objects = new Container();
   private editorHighlightG = new Graphics();
   private zoneLabelLayer = new Container();
 
-  private mainIslandSprite: Sprite | null = null;
-  private waterDispSprite: Sprite | null = null;
-  private waterDispFilter: DisplacementFilter | null = null;
-  private waterfallMistSprite: Sprite | null = null;
-  private portalFilter = new PortalVortexFilter();
-  private portalPlane = new Graphics();
-  private portalHovered = false;
-  private portalHoverK = 0;
+  private posterSprite: Sprite | null = null;
+  private videoSprite: Sprite | null = null;
+  private videoEl: HTMLVideoElement | null = null;
+  private videoSource: VideoSource | null = null;
+  private weatherFilter = new ColorMatrixFilter();
 
   private layoutMap: IslandLayoutMap = loadSavedLayout();
   private editableNodes = new Map<string, EditableNode>();
@@ -582,12 +568,8 @@ export class IslandEngine {
 
   private territories: Record<TerritoryId, TerritoryVisual | null> = { sanctuary: null, meadow: null };
   private unlockedState: Record<TerritoryId, boolean> = { sanctuary: false, meadow: false };
-  private swayTrees: SwayTree[] = [];
-  private wonderGlows: SoftGlow[] = [];
-  private wonderMotes: SoftMote[] = [];
 
   private rainG = new Graphics();
-  private overlay = new Graphics();
   private rain: { x: number; y: number; v: number }[] = [];
 
   private actors = new Map<string, Actor>();
@@ -612,12 +594,12 @@ export class IslandEngine {
   private panY = 0;
   private camOffX = 0;
   private camOffY = 0;
-  private par = { x: 0, y: 0, tx: 0, ty: 0 };
   private panning: { sx: number; sy: number; ox: number; oy: number; moved: boolean } | null = null;
   private drag: { a: Actor; ox: number; oy: number; sx: number; sy: number; moved: boolean } | null = null;
   private linkKey = '';
 
   private onWheelBound = (e: WheelEvent) => this.onWheel(e);
+  private onUnlockAudioVideoBound = () => this.tryPlayVideo();
 
   constructor(private cb: IslandCallbacks) {}
 
@@ -626,7 +608,7 @@ export class IslandEngine {
     const app = new Application();
     await app.init({
       resizeTo: host,
-      backgroundAlpha: 0,
+      backgroundColor: 0x0b1622,
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
@@ -639,29 +621,24 @@ export class IslandEngine {
     app.stage.hitArea = app.screen;
 
     this.objects.sortableChildren = true;
-    this.subIslandsLayer.sortableChildren = true;
+    this.islandRoot.pivot.set(MAP_W / 2, MAP_H / 2);
+    this.mapLayer.filters = [this.weatherFilter];
 
     this.islandRoot.addChild(
-      this.subIslandsLayer,
-      this.mainIslandLayer,
-      this.waterLayer,
+      this.mapLayer,
+      this.territoryLayer,
+      this.hitboxLayer,
       this.objects,
       this.editorHighlightG,
       this.zoneLabelLayer,
     );
     this.world.addChild(this.islandRoot);
-    app.stage.addChild(
-      this.bgLayer,
-      this.astralOverlay,
-      this.cloudBack,
-      this.world,
-      this.cloudFront,
-      this.rainG,
-      this.overlay,
-    );
+    app.stage.addChild(this.world, this.rainG);
 
-    await this.loadAllAssets();
+    await this.loadLiveMapAndOverlays();
 
+    window.addEventListener('pointerdown', this.onUnlockAudioVideoBound, { passive: true });
+    window.addEventListener('keydown', this.onUnlockAudioVideoBound, { passive: true });
     app.canvas.addEventListener('wheel', this.onWheelBound, { passive: false });
     app.stage.on('pointermove', (e) => this.onMove(e.global.x, e.global.y));
     app.stage.on('pointerup', () => this.onUp());
@@ -681,6 +658,17 @@ export class IslandEngine {
 
   destroy() {
     this.destroyed = true;
+    window.removeEventListener('pointerdown', this.onUnlockAudioVideoBound);
+    window.removeEventListener('keydown', this.onUnlockAudioVideoBound);
+    if (this.videoEl) {
+      try {
+        this.videoEl.pause();
+        this.videoEl.innerHTML = '';
+        this.videoEl.load();
+      } catch { /* ignore */ }
+      this.videoEl = null;
+    }
+    this.videoSource = null;
     if (this.ready) {
       this.app.canvas.removeEventListener('wheel', this.onWheelBound);
       this.app.destroy({ removeView: true }, { children: true, texture: true });
@@ -688,7 +676,14 @@ export class IslandEngine {
     this.ready = false;
   }
 
-  // -------------------------------------------------------------- Dev Layout Editor API
+  private tryPlayVideo() {
+    if (!this.videoEl) return;
+    if (this.videoEl.paused) {
+      this.videoEl.play().catch(() => { /* chờ tương tác tiếp theo nếu bị chặn */ });
+    }
+  }
+
+  // -------------------------------------------------------------- Dev Layout Editor API (Phím L)
   setLayoutEditMode(on: boolean) {
     this.layoutEditMode = on;
     if (!on) this.selectLayoutItem(null);
@@ -715,8 +710,7 @@ export class IslandEngine {
     node.target.position.set(entry.x, entry.y);
     node.target.zIndex = entry.zIndex;
     const sc = node.baseScale * entry.scale;
-    node.target.scale.set(node.flipX ? -sc : sc, sc);
-    if (typeof entry.rotation === 'number') node.target.rotation = entry.rotation;
+    node.target.scale.set(sc, sc);
   }
 
   nudgeSelectedScale(delta: number) {
@@ -724,6 +718,9 @@ export class IslandEngine {
     const e = this.layoutMap[this.selectedLayoutId];
     if (!e) return;
     e.scale = Math.round(clamp(e.scale + delta, 0.35, 2.5) * 100) / 100;
+    if (typeof e.nr === 'number') {
+      e.obstacleRadius = Math.round(e.nr * MAP_W * e.scale);
+    }
     this.applyNodeLayout(this.selectedLayoutId);
     this.persistLayout();
   }
@@ -758,14 +755,14 @@ export class IslandEngine {
       const ex = this.actors.get(d.uid);
       if (ex) { ex.inst = d; continue; }
       const a = new Actor(d);
-      let bestX = -70, bestY = -10;
+      let best = randomWalkablePoint();
       for (let tries = 0; tries < 18; tries++) {
-        const cand = this.avoidObstacles(rand(-150, 20), rand(-65, 55));
+        const cand = this.avoidObstacles(randomWalkablePoint().x, randomWalkablePoint().y);
         const tooClose = [...this.actors.values()].some((o) => Math.hypot(o.x - cand.x, o.y - cand.y) < MIN_DRAGON_SEP);
-        bestX = cand.x; bestY = cand.y;
+        best = cand;
         if (!tooClose) break;
       }
-      a.x = bestX; a.y = bestY;
+      a.x = best.x; a.y = best.y;
       a.c.on('pointerdown', (e) => this.onDownDragon(a, e.global.x, e.global.y));
       a.c.on('pointerover', () => { a.hovered = true; });
       a.c.on('pointerout', () => { a.hovered = false; });
@@ -790,20 +787,20 @@ export class IslandEngine {
   setFollow(uid: string | null) { this.followUid = uid; }
   triggerFeed(uid: string) { this.actors.get(uid)?.triggerFeed(); }
   getState(uid: string) { return this.actors.get(uid)?.state ?? 'idle'; }
-  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 0.72, 1.75); }
+  zoomBy(delta: number) { this.followUid = null; this.userZoom = clamp(this.userZoom + delta, 1.0, 1.85); }
   resetCamera() { this.followUid = null; this.userZoom = 1; this.panX = 0; this.panY = 0; }
 
-  // -------------------------------------------------------------- Asset Loading & Clean Scene Assembly
+  // -------------------------------------------------------------- Live Video Map + Hitboxes + Territories
   private createAntiqueTooltip(text: string): Container {
     const c = new Container();
     const t = new Text({
       text,
-      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 12, fontWeight: '800', fill: 0x3b2410 },
+      style: { fontFamily: 'Baloo 2, Nunito, sans-serif', fontSize: 13, fontWeight: '800', fill: 0x3b2410 },
     });
     t.anchor.set(0.5);
-    const padW = Math.max(96, t.width + 20);
+    const padW = Math.max(108, t.width + 22);
     const bg = new Graphics();
-    bg.roundRect(-padW / 2, -13, padW, 26, 10)
+    bg.roundRect(-padW / 2, -14, padW, 28, 10)
       .fill({ color: 0xfbf0d4, alpha: 0.96 })
       .stroke({ width: 2.2, color: 0xc89b44, alpha: 0.98 });
     c.addChild(bg, t);
@@ -816,19 +813,25 @@ export class IslandEngine {
     id: string,
     target: Container,
     baseScale: number,
-    opts?: { flipX?: boolean; onGameClick?: () => void; hoverTip?: Container },
+    kind: 'hitbox' | 'territory',
+    opts?: { onGameClick?: () => void; hoverTip?: Container; hoverGlow?: Sprite },
   ) {
-    const node: EditableNode = { id, target, baseScale, flipX: opts?.flipX, bounceT: 0, hoverTip: opts?.hoverTip };
+    const node: EditableNode = {
+      id, target, baseScale, kind,
+      hovered: false, hoverK: 0,
+      hoverTip: opts?.hoverTip, hoverGlow: opts?.hoverGlow,
+    };
     this.editableNodes.set(id, node);
     this.applyNodeLayout(id);
 
     target.eventMode = 'static';
     target.cursor = 'pointer';
     target.on('pointerover', () => {
+      node.hovered = true;
       if (node.hoverTip) node.hoverTip.visible = true;
-      if (!this.layoutEditMode) node.bounceT = 0.001;
     });
     target.on('pointerout', () => {
+      node.hovered = false;
       if (node.hoverTip) node.hoverTip.visible = false;
     });
     target.on('pointerdown', (e) => {
@@ -843,248 +846,162 @@ export class IslandEngine {
         return;
       }
       e.stopPropagation();
-      node.bounceT = 0.001;
       opts?.onGameClick?.();
     });
   }
 
-  private async loadAllAssets() {
-    const keys = Object.keys(ENV_ASSETS) as (keyof typeof ENV_ASSETS)[];
-    const loaded = await Promise.all(keys.map((k) => loadTextureSafe(ENV_ASSETS[k])));
+  private async loadLiveMapAndOverlays() {
+    // 1. Nạp ảnh chờ Poster tức thì (hiển thị ngay trong khi video tải) + fog_lock & territory_lock_marker
+    const [posterTex, fogTex, lockTex] = await Promise.all([
+      loadTextureSafe(ENV_ASSETS.islandLivePoster),
+      loadTextureSafe(ENV_ASSETS.fogLock),
+      loadTextureSafe(ENV_ASSETS.lockMarker),
+    ]);
     if (this.destroyed) return;
-    const tex = Object.fromEntries(keys.map((k, i) => [k, loaded[i]])) as Record<keyof typeof ENV_ASSETS, Texture | null>;
 
-    // 1. Nền bầu trời ban ngày (1920x1080 sạch watermark)
-    if (tex.skyDay) {
-      this.skySprite = new Sprite(tex.skyDay);
-      this.bgLayer.addChild(this.skySprite);
+    if (posterTex) {
+      const pSp = new Sprite(posterTex);
+      pSp.width = MAP_W;
+      pSp.height = MAP_H;
+      pSp.position.set(0, 0);
+      this.posterSprite = pSp;
+      this.mapLayer.addChild(pSp);
     }
 
-    // 2. Mây trôi parallax
-    const cloudSpecs = [
-      { t: tex.cloudWide, layer: 0, yFrac: 0.14, w: 360, speed: 6, alpha: 0.72 },
-      { t: tex.cloudFluffy, layer: 0, yFrac: 0.28, w: 250, speed: 10, alpha: 0.76 },
-      { t: tex.cloudWide, layer: 0, yFrac: 0.68, w: 420, speed: 8, alpha: 0.62 },
-      { t: tex.cloudFluffy, layer: 1, yFrac: 0.84, w: 340, speed: 14, alpha: 0.42 },
-      { t: tex.cloudWide, layer: 1, yFrac: 0.91, w: 460, speed: 18, alpha: 0.30 },
-    ];
-    const sw = this.app.screen.width || 1280, sh = this.app.screen.height || 720;
-    cloudSpecs.forEach((spec, idx) => {
-      if (!spec.t) return;
-      const s = new Sprite(spec.t);
-      s.anchor.set(0.5);
-      s.scale.set(spec.w / Math.max(1, spec.t.width));
-      s.alpha = spec.alpha;
-      s.x = ((idx + 0.3) / cloudSpecs.length) * (sw + 320) - 160;
-      s.y = sh * spec.yFrac;
-      (spec.layer === 0 ? this.cloudBack : this.cloudFront).addChild(s);
-      this.clouds.push({ s, speed: spec.speed, baseY: spec.yFrac, layer: spec.layer });
-    });
+    // 2. Tạo thẻ <video> ẩn ưu tiên WebM (VP9), fallback MP4 (H.264) -> nạp thành PixiJS v8 VideoSource
+    this.initLiveVideoElement();
 
-    // 3. Đế Đảo Mây chính
-    if (tex.islandBase) {
-      const sp = new Sprite(tex.islandBase);
-      sp.anchor.set(0.5, 0.48);
-      sp.scale.set(1080 / Math.max(1, tex.islandBase.width));
-      this.mainIslandSprite = sp;
-      this.mainIslandLayer.addChild(sp);
-    }
-
-    // 4. Hai Đảo Phụ đối xứng + 2 Cầu Đá Bay + Sương Khóa + Bia Phong Ấn (zIndex lock = 100 > fog = -200!)
-    this.buildTerritory('sanctuary', tex.islandSanctuary, tex.bridgeFloating, tex.fogLock, tex.lockMarker, false);
-    this.buildTerritory('meadow', tex.islandMeadow, tex.bridgeFloating, tex.fogLock, tex.lockMarker, true);
-
-    // 5. Hệ thống Nước Thật (water_stream.png + water_waterfall.png + DisplacementFilter mượt 3.5px + 1 sương radial mềm)
-    const noiseTex = createWaterNoiseTexture(128);
-    this.waterDispSprite = new Sprite(noiseTex);
-    this.waterDispSprite.scale.set(2.2);
-    this.waterLayer.addChild(this.waterDispSprite);
-    this.waterDispFilter = new DisplacementFilter({ sprite: this.waterDispSprite, scale: { x: 3, y: 3 } });
-
-    if (tex.waterStream) {
-      const c = new Container();
-      const ws = new Sprite(tex.waterStream);
-      ws.anchor.set(0.5, 0.5);
-      ws.alpha = 0.94;
-      ws.filters = [this.waterDispFilter];
-      c.addChild(ws);
-      this.waterLayer.addChild(c);
-      this.registerEditable('water_stream', c, 178 / Math.max(1, tex.waterStream.width));
-    }
-    if (tex.waterWaterfall) {
-      const c = new Container();
-      const wf = new Sprite(tex.waterWaterfall);
-      wf.anchor.set(0.5, 0.06);
-      wf.alpha = 0.95;
-      wf.filters = [this.waterDispFilter];
-      c.addChild(wf);
-      this.waterLayer.addChild(c);
-      this.registerEditable('water_waterfall', c, 118 / Math.max(1, tex.waterWaterfall.width));
-    }
-    // 1 texture radial gradient sương siêu mềm duy nhất ở chân thác (không vòng tròn cứng!)
-    const mistTex = createSoftRadialTexture('rgba(235, 248, 255, 1)', 160);
-    this.waterfallMistSprite = new Sprite(mistTex);
-    this.waterfallMistSprite.anchor.set(0.5, 0.5);
-    this.waterfallMistSprite.scale.set(1.35, 0.72);
-    this.waterfallMistSprite.alpha = 0.2;
-    this.waterLayer.addChild(this.waterfallMistSprite);
-
-    // 6. Lớp Y-Sort: 5 Kỳ Quan (Contact Shadow + 1 radial glow siêu mềm ở tâm), Đài Lai Tạo, Cổng Thế Giới, cây rìa
-    const placeBuilding = (
-      id: string,
-      t: Texture | null,
-      targetW: number,
-      shadowRx: number,
-      shadowRy: number,
-      opts?: { onGameClick?: () => void; glowRgba?: string; glowOffsetY?: number; swayTree?: boolean },
-    ) => {
-      if (!t) return;
-      const c = new Container();
-      const sh = new Graphics();
-      sh.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x1b331c, alpha: 0.24 });
-      sh.ellipse(0, 2, shadowRx * 0.68, shadowRy * 0.62).fill({ color: 0x122413, alpha: 0.44 });
-
-      const s = new Sprite(t);
-      s.anchor.set(0.5, 0.88);
-      s.scale.set(targetW / Math.max(1, t.width));
-      c.addChild(sh, s);
-
-      if (opts?.glowRgba) {
-        const softTex = createSoftRadialTexture(opts.glowRgba, 128);
-        const gs = new Sprite(softTex);
-        gs.anchor.set(0.5);
-        gs.blendMode = 'add';
-        gs.position.set(0, opts.glowOffsetY ?? -s.height * 0.48);
-        gs.scale.set(0.95);
-        gs.alpha = 0.18;
-        c.addChild(gs);
-        this.wonderGlows.push({ s: gs, phase: rand(0, Math.PI * 2) });
-
-        // 3 hạt nguyên tố siêu mềm bằng soft-radial Sprite (không viền cứng) bay chậm rồi tan biến (alpha -> 0)
-        for (let m = 0; m < 3; m++) {
-          const ms = new Sprite(softTex);
-          ms.anchor.set(0.5);
-          ms.blendMode = 'add';
-          ms.scale.set(rand(0.11, 0.19));
-          ms.alpha = 0;
-          const ox = rand(-22, 22);
-          const oy = (opts.glowOffsetY ?? -s.height * 0.42) + rand(-8, 12);
-          ms.position.set(ox, oy);
-          c.addChild(ms);
-          this.wonderMotes.push({
-            s: ms, ox, oy, age: rand(0, 2.8), max: rand(2.4, 3.6),
-            driftX: rand(-10, 10), riseY: rand(34, 54),
-          });
-        }
-      }
-
-      if (opts?.swayTree) {
-        this.swayTrees.push({ s, phase: rand(0, Math.PI * 2), amp: 0.015 });
-      }
-
-      const tip = this.createAntiqueTooltip(this.layoutMap[id]?.label ?? id);
-      tip.position.set(0, -s.height * 0.94);
-      c.addChild(tip);
-      this.objects.addChild(c);
-      this.registerEditable(id, c, 1, { onGameClick: opts?.onGameClick, hoverTip: tip });
+    // 3. Xây 7 Hitbox Công Trình theo tọa độ chuẩn hóa 0..1 trong islandLayout.json
+    const buildingMeta: Record<string, { glowRgba: string; onClick?: () => void }> = {
+      wonder_metal: { glowRgba: 'rgba(255, 224, 130, 1)' },
+      wonder_earth: { glowRgba: 'rgba(245, 196, 82, 1)' },
+      world_gate: { glowRgba: 'rgba(175, 225, 255, 1)', onClick: () => this.cb.onPortal() },
+      wonder_water: { glowRgba: 'rgba(110, 225, 255, 1)' },
+      breeding_altar: { glowRgba: 'rgba(255, 232, 140, 1)', onClick: () => this.cb.onBreedingAltar() },
+      wonder_wood: { glowRgba: 'rgba(255, 178, 214, 1)' },
+      wonder_fire: { glowRgba: 'rgba(255, 122, 48, 1)' },
     };
 
-    placeBuilding('wonder_metal', tex.wonderMetal, 112, 46, 15, { glowRgba: 'rgba(255, 224, 130, 1)' });
-    placeBuilding('wonder_wood', tex.wonderWood, 120, 48, 16, { glowRgba: 'rgba(255, 178, 214, 1)' });
-    placeBuilding('wonder_water', tex.wonderWater, 110, 45, 15, { glowRgba: 'rgba(110, 225, 255, 1)' });
-    placeBuilding('wonder_earth', tex.wonderEarth, 116, 48, 16, { glowRgba: 'rgba(245, 196, 82, 1)' });
-    placeBuilding('wonder_fire', tex.wonderFire, 116, 48, 16, { glowRgba: 'rgba(255, 122, 48, 1)' });
-    placeBuilding('breeding_altar', tex.breedingAltar, 142, 60, 21, {
-      onGameClick: () => this.cb.onBreedingAltar(),
-      glowRgba: 'rgba(255, 232, 140, 1)',
-      glowOffsetY: -36,
-    });
+    for (const [id, meta] of Object.entries(buildingMeta)) {
+      const entry = this.layoutMap[id];
+      if (!entry) continue;
+      const radius = Math.round((entry.nr ?? 0.045) * MAP_W);
+      const c = new Container();
+      c.hitArea = new Circle(0, 0, radius);
 
-    // Cổng Thế Giới Rồng che kín tàn tích đá vỡ ở chính giữa rìa trên + PortalVortexFilter trong vòm rỗng
-    if (tex.worldGate) {
-      const gateC = new Container();
-      const sh = new Graphics();
-      sh.ellipse(0, 4, 82, 22).fill({ color: 0x1b331c, alpha: 0.30 });
-      this.portalPlane.clear();
-      this.portalPlane.ellipse(0, -82, 40, 56).fill({ color: 0xffffff, alpha: 1 });
-      this.portalPlane.filters = [this.portalFilter];
-      this.portalPlane.blendMode = 'add';
-      this.portalPlane.alpha = 0.86;
-      const gateSp = new Sprite(tex.worldGate);
-      gateSp.anchor.set(0.5, 0.88);
-      gateSp.scale.set(212 / Math.max(1, tex.worldGate.width));
-      const tip = this.createAntiqueTooltip(this.layoutMap.world_gate.label);
-      tip.position.set(0, -gateSp.height * 0.94);
-      gateC.addChild(sh, this.portalPlane, gateSp, tip);
-      this.objects.addChild(gateC);
-      this.registerEditable('world_gate', gateC, 1, { onGameClick: () => this.cb.onPortal(), hoverTip: tip });
-      gateC.on('pointerover', () => { this.portalHovered = true; });
-      gateC.on('pointerout', () => { this.portalHovered = false; });
+      // 1 lớp quầng sáng chuyển sắc siêu mềm chỉ rực nhẹ khi hover (không vẽ chấm/viền cứng!)
+      const glowTex = createSoftRadialTexture(meta.glowRgba, 128);
+      const glowSp = new Sprite(glowTex);
+      glowSp.anchor.set(0.5);
+      glowSp.blendMode = 'add';
+      glowSp.width = radius * 2.1;
+      glowSp.height = radius * 2.1;
+      glowSp.alpha = 0;
+
+      const tip = this.createAntiqueTooltip(entry.label);
+      tip.position.set(0, -radius - 16);
+
+      c.addChild(glowSp, tip);
+      this.hitboxLayer.addChild(c);
+      this.registerEditable(id, c, 1, 'hitbox', {
+        onGameClick: meta.onClick,
+        hoverTip: tip,
+        hoverGlow: glowSp,
+      });
     }
 
-    // Cây & đá ở góc rìa trống (không đè wonder_wood, wonder_earth, wonder_fire)
-    placeBuilding('prop_sakura_far', tex.propSakura, 118, 40, 14, { swayTree: true });
-    placeBuilding('prop_tree_top', tex.propTreeGreen, 108, 36, 12, { swayTree: true });
-    placeBuilding('prop_rock_bottom', tex.propRockRune, 78, 32, 11);
+    // 4. Hai Đảo Phụ Mở Rộng Lãnh Thổ: Đảo Bốn Mùa (0.21, 0.31) & Đảo Thánh Điện (0.79, 0.29)
+    this.buildTerritory('meadow', fogTex, lockTex);
+    this.buildTerritory('sanctuary', fogTex, lockTex);
 
     this.layout();
   }
 
-  private buildTerritory(
-    id: TerritoryId,
-    islTex: Texture | null,
-    bridgeTex: Texture | null,
-    fogTex: Texture | null,
-    lockTex: Texture | null,
-    flipBridge: boolean,
-  ) {
-    if (!islTex || !bridgeTex || !fogTex || !lockTex) return;
-    const bridgeC = new Container();
-    const bSp = new Sprite(bridgeTex);
-    bSp.anchor.set(0.5, 0.5);
-    bridgeC.addChild(bSp);
+  private initLiveVideoElement() {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
 
-    const islC = new Container();
-    const iSp = new Sprite(islTex);
-    iSp.anchor.set(0.5, 0.5);
-    islC.addChild(iSp);
+    const sWebm = document.createElement('source');
+    sWebm.src = ENV_ASSETS.islandLiveWebm;
+    sWebm.type = 'video/webm';
+    const sMp4 = document.createElement('source');
+    sMp4.src = ENV_ASSETS.islandLiveMp4;
+    sMp4.type = 'video/mp4';
+    video.appendChild(sWebm);
+    video.appendChild(sMp4);
+    this.videoEl = video;
 
+    const attachVideoTexture = () => {
+      if (this.destroyed || this.videoSprite || !this.videoEl) return;
+      const vSource = new VideoSource({
+        resource: this.videoEl,
+        autoPlay: true,
+        loop: true,
+        muted: true,
+        playsinline: true,
+        autoLoad: true,
+      });
+      this.videoSource = vSource;
+      const vTex = new Texture({ source: vSource });
+      const vSp = new Sprite(vTex);
+      vSp.width = MAP_W;
+      vSp.height = MAP_H;
+      vSp.position.set(0, 0);
+      this.videoSprite = vSp;
+      this.mapLayer.addChild(vSp);
+      if (this.posterSprite) this.posterSprite.visible = false;
+      this.tryPlayVideo();
+    };
+
+    video.addEventListener('loadeddata', attachVideoTexture, { once: true });
+    video.addEventListener('canplay', attachVideoTexture, { once: true });
+    video.load();
+    this.tryPlayVideo();
+  }
+
+  private buildTerritory(id: TerritoryId, fogTex: Texture | null, lockTex: Texture | null) {
+    if (!fogTex || !lockTex) return;
+    const key = `territory_${id}`;
+    const entry = this.layoutMap[key];
+    if (!entry) return;
+
+    const root = new Container();
     const fog = new Sprite(fogTex);
     fog.anchor.set(0.5, 0.5);
-    fog.scale.set(490 / Math.max(1, fogTex.width));
-    fog.zIndex = -200; // luôn nằm trên đảo phụ (-400) và DƯỚI Bia Phong Ấn (+100)!
+    fog.scale.set(420 / Math.max(1, fogTex.width));
+    fog.alpha = 0.88;
 
-    const lockC = new Container();
-    const lSp = new Sprite(lockTex);
-    lSp.anchor.set(0.5, 0.85);
-    const lockTip = this.createAntiqueTooltip(id === 'sanctuary' ? 'Mở Đảo Thánh Điện' : 'Mở Đảo Bốn Mùa');
-    lockTip.position.set(0, -lSp.height * (92 / Math.max(1, lockTex.width)) - 10);
-    lockC.addChild(lSp, lockTip);
+    const lock = new Sprite(lockTex);
+    lock.anchor.set(0.5, 0.72);
+    lock.scale.set(96 / Math.max(1, lockTex.width));
 
-    this.subIslandsLayer.addChild(bridgeC, islC, fog, lockC);
+    const tip = this.createAntiqueTooltip(id === 'sanctuary' ? 'Mở Đảo Thánh Điện' : 'Mở Đảo Bốn Mùa');
+    tip.position.set(0, -108);
 
-    this.registerEditable(`bridge_${id}`, bridgeC, 210 / Math.max(1, bridgeTex.width), { flipX: flipBridge });
-    this.registerEditable(`territory_${id}`, islC, 395 / Math.max(1, islTex.width));
-    this.registerEditable(`lock_${id}`, lockC, 92 / Math.max(1, lockTex.width), {
+    root.addChild(fog, lock, tip);
+    this.territoryLayer.addChild(root);
+
+    this.registerEditable(key, root, 1, 'territory', {
       onGameClick: () => this.cb.onTerritoryLock(id),
-      hoverTip: lockTip,
+      hoverTip: tip,
     });
 
     this.territories[id] = {
-      id, island: islC, bridge: bridgeC, fog, lock: lockC,
+      id, root, fog, lock,
       unlockK: this.unlockedState[id] ? 1 : 0,
     };
   }
 
   private layout() {
     const w = this.app.screen.width, h = this.app.screen.height;
-    if (this.skySprite) {
-      const sp = this.skySprite;
-      const sc = Math.max(w / Math.max(1, sp.texture.width), h / Math.max(1, sp.texture.height));
-      sp.scale.set(sc);
-      sp.position.set((w - sp.texture.width * sc) / 2, (h - sp.texture.height * sc) / 2);
-    }
-    for (const c of this.clouds) c.s.y = h * c.baseY;
     this.rain = Array.from({ length: 120 }, () => ({ x: Math.random() * w, y: Math.random() * h, v: rand(680, 960) }));
   }
 
@@ -1101,16 +1018,6 @@ export class IslandEngine {
         ry = entry.y + ny * entry.obstacleRadius;
       }
     }
-    for (const o of STATIC_OBSTACLES) {
-      const dx = rx - o.x, dy = ry - o.y;
-      const d = Math.hypot(dx, dy);
-      if (d < o.r) {
-        const nx = d > 0.01 ? dx / d : 0;
-        const ny = d > 0.01 ? dy / d : 1;
-        rx = o.x + nx * o.r;
-        ry = o.y + ny * o.r;
-      }
-    }
     return clampToWalkable(rx, ry);
   }
 
@@ -1120,7 +1027,7 @@ export class IslandEngine {
       text: `+${amount} Tinh Hoa`,
       style: {
         fontFamily: 'Baloo 2, Nunito, sans-serif',
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: '800',
         fill: 0xffe999,
         stroke: { color: 0x1b3f35, width: 3.5 },
@@ -1136,6 +1043,14 @@ export class IslandEngine {
     this.harvestPopups.push({ c, x: sx, y: sy, age: 0, max: 1.15 });
   }
 
+  private getPanLimits(scale: number): { maxX: number; maxY: number } {
+    const w = this.app.screen.width, h = this.app.screen.height;
+    return {
+      maxX: Math.max(0, (MAP_W * scale - w) / 2),
+      maxY: Math.max(0, (MAP_H * scale - h) / 2),
+    };
+  }
+
   // -------------------------------------------------------------- Input
   private onWheel(e: WheelEvent) {
     e.preventDefault();
@@ -1143,7 +1058,7 @@ export class IslandEngine {
       this.nudgeSelectedScale(e.deltaY > 0 ? -0.05 : 0.05);
       return;
     }
-    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 0.72, 1.75);
+    this.userZoom = clamp(this.userZoom + (e.deltaY > 0 ? -0.1 : 0.1), 1.0, 1.85);
     if (this.followUid) this.followUid = null;
   }
 
@@ -1155,21 +1070,17 @@ export class IslandEngine {
   }
 
   private onMove(gx: number, gy: number) {
-    const w = this.app.screen.width, h = this.app.screen.height;
-    this.par.tx = gx / Math.max(1, w) - 0.5;
-    this.par.ty = gy / Math.max(1, h) - 0.5;
-
     if (this.layoutDrag && this.layoutEditMode) {
       const node = this.editableNodes.get(this.layoutDrag.id);
       const entry = this.layoutMap[this.layoutDrag.id];
       if (node && entry) {
         const parent = node.target.parent ?? this.islandRoot;
         const lp = parent.toLocal({ x: gx, y: gy });
-        entry.x = Math.round(lp.x + this.layoutDrag.ox);
-        entry.y = Math.round(lp.y + this.layoutDrag.oy);
-        if (!this.layoutDrag.id.startsWith('lock_') && !this.layoutDrag.id.startsWith('bridge_') && !this.layoutDrag.id.startsWith('territory_')) {
-          entry.zIndex = entry.y;
-        }
+        entry.x = Math.round(clamp(lp.x + this.layoutDrag.ox, 0, MAP_W));
+        entry.y = Math.round(clamp(lp.y + this.layoutDrag.oy, 0, MAP_H));
+        entry.nx = Math.round((entry.x / MAP_W) * 1000) / 1000;
+        entry.ny = Math.round((entry.y / MAP_H) * 1000) / 1000;
+        if (node.kind === 'hitbox') entry.zIndex = entry.y;
         this.applyNodeLayout(this.layoutDrag.id);
         this.persistLayout();
       }
@@ -1184,12 +1095,11 @@ export class IslandEngine {
         this.app.canvas.style.cursor = 'grabbing';
       }
       if (this.panning.moved) {
-        // Siết chặt panBounds theo vùng đảo đang mở (không bao giờ kéo đảo trôi khỏi màn hình)
-        const hasExp = this.unlockedState.sanctuary || this.unlockedState.meadow;
-        const maxPanX = (hasExp ? 290 : 185) * Math.max(0.9, this.camZoom);
-        const maxPanY = (hasExp ? 165 : 115) * Math.max(0.9, this.camZoom);
-        this.panX = clamp(this.panning.ox + dx, -maxPanX, maxPanX);
-        this.panY = clamp(this.panning.oy + dy, -maxPanY, maxPanY);
+        const w = this.app.screen.width, h = this.app.screen.height;
+        const coverS = Math.max(w / MAP_W, h / MAP_H);
+        const { maxX, maxY } = this.getPanLimits(coverS * this.camZoom);
+        this.panX = clamp(this.panning.ox + dx, -maxX, maxX);
+        this.panY = clamp(this.panning.oy + dy, -maxY, maxY);
       }
       return;
     }
@@ -1226,13 +1136,42 @@ export class IslandEngine {
       this.selected = d.a.inst.uid;
       this.followUid = d.a.inst.uid;
       d.a.triggerBounce();
-      // Chỉ hiện số bay gọn đẹp khi người chơi CHỦ ĐỘNG bấm vào rồng để thu hoạch nhẹ
       if (d.a.inst.stage === 'adult') {
         this.cb.onEssence(2);
         this.spawnManualHarvest(d.a, 2);
       }
       this.cb.onSelect(d.a.inst.uid);
     }
+  }
+
+  // -------------------------------------------------------------- ColorMatrixFilter Thời tiết
+  private applyWeatherColorMatrix() {
+    const nk = this.nightK;
+    const sk = this.stormK;
+    const gk = this.genesisK;
+    this.weatherFilter.reset();
+    if (nk < 0.005 && sk < 0.005 && gk < 0.005) return;
+
+    // Tính hệ số R/G/B mượt cho Đêm Trăng (lạnh lam dịu), Mưa Bão (xám lam ẩm) & Ngân Hà (tím tinh vân)
+    let rGain = 1 - nk * 0.34 - sk * 0.24 - gk * 0.14;
+    let gGain = 1 - nk * 0.22 - sk * 0.20 - gk * 0.18;
+    let bGain = 1 + nk * 0.06 - sk * 0.12 + gk * 0.16;
+
+    // Giảm bão hòa nhẹ khi bão
+    const sat = 1 - sk * 0.32 - nk * 0.14;
+    const invS = 1 - sat;
+    const lr = 0.299 * invS, lg = 0.587 * invS, lb = 0.114 * invS;
+
+    // Nếu Cõi Ngân Hà + Bão Từ Vũ Trụ -> ánh ngọc lam nhẹ
+    if (gk > 0.2 && this.cosmicWeather === 'solar_storm') {
+      gGain += 0.08 * gk;
+    }
+
+    const m = this.weatherFilter.matrix;
+    m[0] = (lr + sat) * rGain; m[1] = lg * rGain;         m[2] = lb * rGain;         m[3] = 0; m[4] = gk * 0.03;
+    m[5] = lr * gGain;         m[6] = (lg + sat) * gGain; m[7] = lb * gGain;         m[8] = 0; m[9] = 0;
+    m[10] = lr * bGain;        m[11] = lg * bGain;        m[12] = (lb + sat) * bGain; m[13] = 0; m[14] = nk * 0.05 + gk * 0.07;
+    m[15] = 0;                 m[16] = 0;                 m[17] = 0;                 m[18] = 1; m[19] = 0;
   }
 
   // -------------------------------------------------------------- 60 FPS Main Loop
@@ -1242,116 +1181,59 @@ export class IslandEngine {
 
     const nt = !this.genesis && this.weather === 'moon' ? 1 : 0;
     const st = !this.genesis && this.weather === 'storm' ? 1 : 0;
-    this.nightK = lerp(this.nightK, nt, 1 - Math.exp(-dt * 1.6));
-    this.stormK = lerp(this.stormK, st, 1 - Math.exp(-dt * 1.6));
-    this.genesisK = lerp(this.genesisK, this.genesis ? 1 : 0, 1 - Math.exp(-dt * 1.1));
-    const gk = this.genesisK;
+    this.nightK = lerp(this.nightK, nt, 1 - Math.exp(-dt * 2.0));
+    this.stormK = lerp(this.stormK, st, 1 - Math.exp(-dt * 2.0));
+    this.genesisK = lerp(this.genesisK, this.genesis ? 1 : 0, 1 - Math.exp(-dt * 1.4));
+    this.applyWeatherColorMatrix();
 
-    this.astralOverlay.clear();
-    if (gk > 0.01) this.astralOverlay.rect(0, 0, w, h).fill({ color: 0x0b0528, alpha: 0.72 * gk });
-    const ovA = Math.min(0.38, this.nightK * 0.30 + this.stormK * 0.24);
-    this.overlay.clear();
-    if (ovA > 0.01) this.overlay.rect(0, 0, w, h).fill({ color: this.stormK > 0.2 ? 0x1b2434 : 0x0d1542, alpha: ovA });
-
-    // Parallax clouds
-    this.par.x = lerp(this.par.x, this.par.tx, 1 - Math.exp(-dt * 3));
-    this.par.y = lerp(this.par.y, this.par.ty, 1 - Math.exp(-dt * 3));
-    this.cloudBack.x = -this.par.x * 20; this.cloudBack.y = -this.par.y * 8;
-    this.cloudFront.x = -this.par.x * 52; this.cloudFront.y = -this.par.y * 18;
-    const cloudTint = lerpColor(lerpColor(0xffffff, 0x99a8d8, this.nightK), 0x828c9c, this.stormK);
-    for (const c of this.clouds) {
-      c.s.x += c.speed * (1 + this.stormK * 0.6) * dt;
-      c.s.tint = gk > 0.3 ? lerpColor(cloudTint, 0x5c4a8a, gk) : cloudTint;
-      if (c.s.x > w + 280) c.s.x = -280;
-    }
-
-    // Camera cân đối chính giữa, thấp thoáng 2 đảo phụ + Bia Phong Ấn hai bên, khóa cứng panBounds
-    const baseS = Math.min(w / 1280, h / 800);
+    // Camera siết chặt trong khung 1920x1080 (coverScale * zoom) — tuyệt đối không bao giờ hở viền đen 4 mép
+    const coverS = Math.max(w / MAP_W, h / MAP_H);
     const followActor = this.followUid && !this.layoutEditMode ? this.actors.get(this.followUid) : null;
-    this.camZoom = lerp(this.camZoom, followActor ? 1.32 : this.userZoom, 1 - Math.exp(-dt * 5));
-    const s = baseS * this.camZoom;
+    this.camZoom = lerp(this.camZoom, followActor ? 1.35 : this.userZoom, 1 - Math.exp(-dt * 5));
+    const s = coverS * this.camZoom;
     this.world.scale.set(s);
-    const hasExp = this.unlockedState.sanctuary || this.unlockedState.meadow;
-    const maxPanX = (hasExp ? 290 : 185) * Math.max(0.9, this.camZoom);
-    const maxPanY = (hasExp ? 165 : 115) * Math.max(0.9, this.camZoom);
-    this.panX = clamp(this.panX, -maxPanX, maxPanX);
-    this.panY = clamp(this.panY, -maxPanY, maxPanY);
-    const targetOffX = followActor ? -followActor.x * s : this.panX;
-    const targetOffY = followActor ? -(followActor.y - followActor.z * 0.4) * s : this.panY;
-    this.camOffX = lerp(this.camOffX, targetOffX, 1 - Math.exp(-dt * 5));
-    this.camOffY = lerp(this.camOffY, targetOffY, 1 - Math.exp(-dt * 5));
-    this.world.x = w / 2 + this.camOffX - this.par.x * 8;
-    this.world.y = h * 0.54 + this.camOffY - this.par.y * 5;
-    this.islandRoot.y = Math.sin(this.t * 0.85) * 2.5; // bồng bềnh rất nhẹ ±2.5px cho cả khối đảo
 
-    // Cuộn DisplacementFilter dọc theo chiều dòng chảy nước thật
-    if (this.waterDispSprite) {
-      this.waterDispSprite.y = (this.t * 42) % 256;
-      this.waterDispSprite.x = (this.t * 14) % 256;
-    }
-    if (this.waterfallMistSprite) {
-      const wf = this.layoutMap.water_waterfall;
-      this.waterfallMistSprite.position.set((wf?.x ?? -28) + 4, (wf?.y ?? 122) + 148);
-      this.waterfallMistSprite.alpha = 0.14 + (0.5 + 0.5 * Math.sin(this.t * 1.8)) * 0.08;
-    }
+    const { maxX, maxY } = this.getPanLimits(s);
+    this.panX = clamp(this.panX, -maxX, maxX);
+    this.panY = clamp(this.panY, -maxY, maxY);
 
-    // 1 lớp hào quang chuyển sắc siêu mềm thở nhẹ (0.12 -> 0.25) tại tâm Kỳ Quan + hạt nguyên tố mềm tan dần
-    for (const wg of this.wonderGlows) {
-      wg.s.alpha = 0.12 + (0.5 + 0.5 * Math.sin(this.t * 1.8 + wg.phase)) * 0.13;
-    }
-    for (const wm of this.wonderMotes) {
-      wm.age += dt;
-      if (wm.age >= wm.max) wm.age -= wm.max;
-      const u = wm.age / wm.max;
-      wm.s.position.set(wm.ox + Math.sin(this.t * 1.4 + wm.ox) * 6 + wm.driftX * u, wm.oy - wm.riseY * u);
-      wm.s.alpha = Math.sin(u * Math.PI) * 0.34;
-    }
+    const targetOffX = followActor ? clamp(-(followActor.x - MAP_W / 2) * s, -maxX, maxX) : this.panX;
+    const targetOffY = followActor ? clamp(-(followActor.y - MAP_H / 2 - followActor.z * 0.3) * s, -maxY, maxY) : this.panY;
+    this.camOffX = clamp(lerp(this.camOffX, targetOffX, 1 - Math.exp(-dt * 6)), -maxX, maxX);
+    this.camOffY = clamp(lerp(this.camOffY, targetOffY, 1 - Math.exp(-dt * 6)), -maxY, maxY);
+    this.world.x = w / 2 + this.camOffX;
+    this.world.y = h / 2 + this.camOffY;
 
-    // Dao động gió cực nhẹ CHỈ cho tán cây (anchor ở gốc; khóa cứng toàn bộ công trình đá!)
-    for (const tr of this.swayTrees) {
-      tr.s.rotation = Math.sin(this.t * 1.4 + tr.phase) * tr.amp;
-    }
-
-    // Phản hồi bấm Juicy 1.0 -> 1.06 -> 1.0 trong 160ms
+    // Hover glow siêu mềm trên 7 hitbox công trình
     for (const node of this.editableNodes.values()) {
-      if (node.bounceT > 0) {
-        node.bounceT += dt / 0.16;
-        const entry = this.layoutMap[node.id];
-        if (entry) {
-          const mul = node.bounceT >= 1 ? 1 : juicyHoverScale(node.bounceT);
-          const sc = node.baseScale * entry.scale * mul;
-          node.target.scale.set(node.flipX ? -sc : sc, sc);
-        }
-        if (node.bounceT >= 1) node.bounceT = 0;
+      if (node.hoverGlow) {
+        node.hoverK = lerp(node.hoverK, node.hovered ? 1 : 0, 1 - Math.exp(-dt * 10));
+        node.hoverGlow.alpha = node.hoverK * (0.20 + Math.sin(this.t * 3.0) * 0.04);
       }
     }
 
-    // 2 Đảo phụ + Bia Phong Ấn luôn nổi trên fog_lock
+    // 2 Đảo phụ khóa sương mù (fog_lock + territory_lock_marker)
     (['sanctuary', 'meadow'] as TerritoryId[]).forEach((id) => {
       const tv = this.territories[id];
       if (!tv) return;
       tv.unlockK = lerp(tv.unlockK, this.unlockedState[id] ? 1 : 0, 1 - Math.exp(-dt * 2.2));
       const uk = tv.unlockK;
-      const islEntry = this.layoutMap[`territory_${id}`];
-      tv.fog.position.set(islEntry.x, islEntry.y - 8);
       tv.fog.alpha = Math.max(0, (1 - uk) * 0.88);
-      tv.fog.visible = tv.fog.alpha > 0.02;
       tv.lock.alpha = Math.max(0, 1 - uk * 1.4);
-      tv.lock.visible = this.layoutEditMode || tv.lock.alpha > 0.02;
-      tv.bridge.alpha = 0.55 + uk * 0.45;
+      tv.root.visible = this.layoutEditMode || (1 - uk) > 0.02;
+      tv.root.eventMode = tv.root.visible ? 'static' : 'none';
     });
-
-    // Portal Vortex trong vòm rỗng world_gate
-    this.portalHoverK = lerp(this.portalHoverK, this.portalHovered ? 1 : 0, 1 - Math.exp(-dt * 9));
-    this.portalFilter.time = this.t;
-    this.portalFilter.swirl = lerp(3.6, 5.4, this.portalHoverK);
-    this.portalFilter.intensity = (0.78 + gk * 0.25) * (1 + this.portalHoverK * 0.3);
 
     this.drawEditorHighlight();
 
-    // Đàn rồng: khóa trong lõi thảm cỏ, né vật cản & tách khoảng cách 114px
-    const envTint = gk > 0.35 ? lerpColor(0xffffff, 0xd8e4ff, gk) : this.nightK > 0.3 ? lerpColor(0xffffff, 0xbecbf0, this.nightK) : 0xffffff;
-    if (this.mainIslandSprite) this.mainIslandSprite.tint = envTint;
+    // Đàn rồng đi lại trên 2 bãi cỏ nối qua cầu đá, né 7 công trình & tách khoảng cách
+    const envTint = this.genesisK > 0.35
+      ? lerpColor(0xffffff, 0xd8e4ff, this.genesisK)
+      : this.nightK > 0.25
+        ? lerpColor(0xffffff, 0xb8c8ee, this.nightK)
+        : this.stormK > 0.25
+          ? lerpColor(0xffffff, 0xcad4e0, this.stormK)
+          : 0xffffff;
 
     const actorList = [...this.actors.values()];
     for (const a of actorList) {
@@ -1388,11 +1270,16 @@ export class IslandEngine {
   private drawEditorHighlight() {
     const g = this.editorHighlightG;
     g.clear();
-    if (!this.layoutEditMode || !this.selectedLayoutId) return;
-    const e = this.layoutMap[this.selectedLayoutId];
-    if (!e) return;
-    g.circle(e.x, e.y, 8).fill({ color: 0xffd24a, alpha: 0.92 });
-    g.circle(e.x, e.y, 44 * e.scale).stroke({ width: 2.2, color: 0xffe48a, alpha: 0.95 });
+    if (!this.layoutEditMode) return;
+
+    // Hiện mờ toàn bộ 7 hitbox + 2 đảo phụ + vùng đi lại khi bật Dev Layout Editor (L) để căn chỉnh chính xác từng pixel
+    g.poly(WALKABLE_POLY.flat()).stroke({ width: 2, color: 0x4ade80, alpha: 0.55 });
+    for (const [id, e] of Object.entries(this.layoutMap)) {
+      const isSel = id === this.selectedLayoutId;
+      const r = typeof e.nr === 'number' ? e.nr * MAP_W * e.scale : 70 * e.scale;
+      g.circle(e.x, e.y, r).stroke({ width: isSel ? 3 : 1.5, color: isSel ? 0xffe48a : 0x7dd3fc, alpha: isSel ? 0.98 : 0.55 });
+      g.circle(e.x, e.y, isSel ? 7 : 4).fill({ color: isSel ? 0xffd24a : 0x7dd3fc, alpha: 0.9 });
+    }
   }
 
   private updateRain(dt: number, w: number, h: number) {
@@ -1407,7 +1294,6 @@ export class IslandEngine {
     }
   }
 
-  /** Chỉ tính toán trạng thái Tương Sinh ngầm (KHÔNG vẽ tia cung vector rác trên mặt đảo) */
   private updateSynergyStateOnly() {
     const list = [...this.actors.values()];
     const links: LinkInfo[] = [];
@@ -1415,7 +1301,7 @@ export class IslandEngine {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const A = list[i], B = list[j];
-        if (A.held || B.held || Math.hypot(A.x - B.x, (A.y - B.y) * 1.5) > 175) continue;
+        if (A.held || B.held || Math.hypot(A.x - B.x, (A.y - B.y) * 1.5) > 220) continue;
         let found: { from: Element; to: Element } | null = null;
         for (const x of A.sp.elements) for (const y of B.sp.elements) {
           if (isSinh(x, y)) found = { from: x, to: y };

@@ -160,7 +160,7 @@ export function IslandCanvas() {
           {selectedLayout ? (
             <>
               <span className="font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full">
-                {selectedLayout.entry.label} ({selectedLayout.entry.x}, {selectedLayout.entry.y}) · s:{selectedLayout.entry.scale.toFixed(2)} · z:{selectedLayout.entry.zIndex}
+                {selectedLayout.entry.label} ({selectedLayout.entry.nx?.toFixed(3) ?? (selectedLayout.entry.x / 1920).toFixed(3)}, {selectedLayout.entry.ny?.toFixed(3) ?? (selectedLayout.entry.y / 1080).toFixed(3)}) · s:{selectedLayout.entry.scale.toFixed(2)}
               </span>
               <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(-0.05)}>Scale -</button>
               <button className="btn-ink !px-2 !py-0.5" onClick={() => engineRef.current?.nudgeSelectedScale(0.05)}>Scale +</button>

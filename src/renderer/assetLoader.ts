@@ -2,6 +2,9 @@
 import { Assets, Texture } from 'pixi.js';
 
 export const ENV_ASSETS = {
+  islandLiveWebm: '/assets/environment/island/island_live.webm',
+  islandLiveMp4: '/assets/environment/island/island_live.mp4',
+  islandLivePoster: '/assets/environment/island/island_live_poster.jpg',
   skyDay: '/assets/environment/island/sky_day.png',
   islandBase: '/assets/environment/island/island_base.png',
   islandSanctuary: '/assets/environment/island/island_sub_sanctuary.png',
